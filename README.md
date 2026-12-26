@@ -22,7 +22,7 @@ What You Need
 
 1. Make sure you have ***Doki Doki Literature Club!*** installed on your PC.
 2. Grab the latest `dokicraft.jar` from [Releases](../../releases) and drop it into your `mods/` folder alongside **Fabric API**.
-3. Launch Minecraft, open the DokiCraft menu (DokiCraft will auto-detect your Steam installation or let you select your DDLC folder), and enjoy!
+3. Launch Minecraft, open the DokiCraft menu (DokiCraft will auto-detect your Steam installation or help you select your DDLC folder), and enjoy!
 
 ---
 
