@@ -16,21 +16,30 @@ What You Need
 - Java 25
 - A local copy of Doki Doki Literature Club! installed on your PC (from [Steam](https://store.steampowered.com/app/698780/Doki_Doki_Literature_Club/) or [ddlc.moe](https://ddlc.moe/))
 
-How to Install
+---
 
-1. Make sure you have Doki Doki Literature Club! installed on your PC.
-2. Grab the latest dokicraft.jar from Releases and drop it into your mods/ folder alongside Fabric API.
+## How to Install
+
+1. Make sure you have ***Doki Doki Literature Club!*** installed on your PC.
+2. Grab the latest `dokicraft.jar` from [Releases](../../releases) and drop it into your `mods/` folder alongside **Fabric API**.
 3. Launch Minecraft, open the DokiCraft menu (DokiCraft will auto-detect your Steam installation or let you select your DDLC folder), and enjoy!
 
-Building Yourself
+---
+
+## Building Yourself
+
+Make sure you have **Java 25** and **Gradle** installed on your system:
+
 ```
-git clone https://github.com/Olivochnik54/DokiCraft.git
-cd DokiCraft
-./gradlew build
+git clone https://github.com/Olivochnik54/dokicraft.git
+cd dokicraft
+gradle :fabric:build
 ```
-Your compiled .jar will show up in fabric/build/libs/.
+
+Your compiled `.jar` will show up in `fabric/build/libs/`.
+
 
 Notes & Disclaimer
 
-• Known quirks: Third-party DDLC mods and fan translations aren't officially supported yet (the engine expects a vanilla DDLC installation), and certain complex ATL transitions may look slightly off.
-• Disclaimer: DokiCraft is an unofficial hobby project and is not affiliated with Team Salvato. All rights to Doki Doki Literature Club! belong to Team Salvato.
+- Known quirks: Third-party DDLC mods and fan translations aren't officially supported yet (the engine expects a vanilla DDLC installation), and certain complex ATL transitions may look slightly off.
+- Disclaimer: DokiCraft is an unofficial hobby project and is not affiliated with Team Salvato. All rights to Doki Doki Literature Club! belong to Team Salvato.
