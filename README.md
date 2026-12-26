@@ -42,7 +42,6 @@ Your compiled `.jar` will show up in `fabric/build/libs/`.
 
 ## Known Issues
 
-- Performance drops on possessed text: Lines using Act 2 possessed text styles (especially during Yuri's long Act 2 weekend scene) can cause heavy FPS drops while on screen.
 - Static chibis: Chibi stickers in the poem mini-game and the end credits do not have their idle animations yet.
 - Act 1 finale & glitch visuals: In the Act 1 ending, some glitch screens / ghost character variants do not render properly.
 - Steam auto-detection: Automatic detection of the Steam DDLC folder may not work on all setups; you may need to select the game folder manually.
