@@ -5,11 +5,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 
-/**
- * Текстовый отчёт о содержимом подключённых архивов и папок: что реально лежит в локальной копии игры.
- * Нужен, чтобы подбирать пути для menu-theme.json по факту, а не по догадкам.
- * Отчёт содержит только ИМЕНА файлов — сами ресурсы никуда не копируются.
- */
 public final class ResourceIndexReport {
     private static final List<String> KEYWORDS = List.of("menu", "gui", "logo", "title", "button", "overlay", "main", "splash", "bg", "font");
 
@@ -17,7 +12,7 @@ public final class ResourceIndexReport {
         StringBuilder sb = new StringBuilder("DokiCraft resource index\n========================\n");
         int providers = 0;
         for (ResourceProvider p : comp.providers()) {
-            if (p.id().equals("sample")) continue;               // встроенные тестовые ресурсы не интересны
+            if (p.id().equals("sample")) continue;
             providers++;
             List<String> paths = new ArrayList<>(p.list()); Collections.sort(paths);
             sb.append("\n== ").append(p.id()).append(" — ").append(paths.size()).append(" files ==\n");
@@ -53,7 +48,6 @@ public final class ResourceIndexReport {
         Files.writeString(file, build(comp), StandardCharsets.UTF_8);
     }
 
-    /** Командная строка: ResourceIndexReport <папка установки или game/> [выходной файл]. */
     public static void main(String[] args) throws IOException {
         if (args.length < 1) { System.err.println("usage: ResourceIndexReport <install dir or game dir> [out.txt]"); System.exit(2); }
         DDLCResourceLoader.Result r = DDLCResourceLoader.open(Paths.get(args[0]), null, null);

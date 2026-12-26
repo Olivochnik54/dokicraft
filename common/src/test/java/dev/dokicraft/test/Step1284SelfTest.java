@@ -6,7 +6,6 @@ import dev.dokicraft.resources.RpycPickleReader;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 
-/** Step 12.84: the GUI-structure audit report and the ASCII glyph warm-up guarantee. */
 public final class Step1284SelfTest {
     private static int passed, failed;
     private static void check(boolean ok, String name) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + name); } }
@@ -23,7 +22,6 @@ public final class Step1284SelfTest {
         void fieldText(String key, String value) { shortText(key); unicode(value); }
         void fieldInt(String key, int value) { shortText(key); op('J'); i32(value); }
         void pyExpr(String source) { op('c'); raw("renpy.ast\nPyExpr\n"); op('('); unicode(source); unicode("fixture.rpy"); op('J'); i32(6); op('t'); op(0x81); }
-        /** (name, PyExpr) keyword pair appended to the open list. */
         void keyword(String name, String expr) { op('('); unicode(name); pyExpr(expr); op('t'); op('a'); }
         void pyExpr0(String source) { shortText("duration"); pyExpr(source); }
         byte[] bytes() { return out.toByteArray(); }
@@ -32,7 +30,6 @@ public final class Step1284SelfTest {
     private static Object read(Pickle p) throws Exception { return RpycPickleReader.read(p.bytes()); }
 
     public static void main(String[] args) throws Exception {
-        // 1. A Screen node with an SL2 tree -> hierarchy, positions, actions, at-transform.
         Pickle screen = new Pickle();
         screen.op(0x80); screen.op(2);
         screen.objectStart("renpy.ast.Screen");
@@ -60,7 +57,6 @@ public final class Step1284SelfTest {
         check(report.contains("action=Start()") && report.contains("at=menu_nav_move"), "actions and ATL references are listed");
         check(report.contains("New Game"), "button label expression is listed");
 
-        // 2. A menu_* transform: ATL warper, duration and properties.
         Pickle transform = new Pickle();
         transform.op(0x80); transform.op(2);
         transform.objectStart("renpy.ast.Transform");
@@ -82,7 +78,6 @@ public final class Step1284SelfTest {
         check(treport.contains("warper=\"easeout_expo\"") && treport.contains("duration=1.5") && treport.contains("yoffset=-500"),
                 "ATL timing, curve and properties are reported");
 
-        // 3. splashscreen label: structure only, dialogue is never written.
         Pickle label = new Pickle();
         label.op(0x80); label.op(2);
         label.objectStart("renpy.ast.Label");
@@ -98,12 +93,10 @@ public final class Step1284SelfTest {
         check(lreport.contains("LABEL splashscreen") && lreport.contains("Pause 2.0"), "splashscreen structure is listed");
         check(!lreport.contains("SECRET STORY LINE") && lreport.contains("<dialogue omitted>"), "dialogue text is never written");
 
-        // 4. Nothing unrelated is collected.
         ScreenAuditCollector none = new ScreenAuditCollector();
         none.offer((RpycPickleReader.PyObject) read(label), "game/script-ch1.rpy", 1);
         check(none.isEmpty() || !none.render("t").contains("SECRET"), "story files do not leak text");
 
-        // 5. Printable ASCII (including 'O') is warm before the first frame and never routed to the glitch pool.
         java.nio.file.Path[] fonts = {
                 java.nio.file.Path.of("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
                 java.nio.file.Path.of("/mnt/skills/examples/canvas-design/canvas-fonts/BigShoulders-Bold.ttf"),
@@ -122,7 +115,6 @@ public final class Step1284SelfTest {
                 int revision = atlas.revision();
                 var placed = atlas.layout("Press [O] to jump between Minecraft and DDLC. " + ascii);
                 check(atlas.revision() == revision, "laying out 'Press [O]' and all ASCII bakes nothing (no mid-frame re-upload): " + name);
-                // 'O' is the normal glyph of the font, not one of the 64 pooled glitch glyphs.
                 var o = atlas.layout("O").get(0).glyph();
                 var pool = atlas.layout("\u0301\uE000\u0378\u0301");
                 boolean pooled = false;

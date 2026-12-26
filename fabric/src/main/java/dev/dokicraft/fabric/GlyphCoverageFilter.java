@@ -2,11 +2,6 @@ package dev.dokicraft.fabric;
 
 import java.awt.image.BufferedImage;
 
-/**
- * Converts a supersampled text mask into one coverage-aware GUI pixel per sample block.
- * Accumulation uses premultiplied alpha, avoiding the dark/bright fringes that straight-alpha
- * interpolation can create around transparent glyph edges.
- */
 final class GlyphCoverageFilter {
     static BufferedImage downsample(BufferedImage source, int scale) {
         if (source == null) throw new IllegalArgumentException("source image is required");

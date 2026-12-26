@@ -4,14 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-/**
- * Native replacement of effects.rpy `Blood("blood_particle", dripChance=, numSquirts=, burstSize=)` (a SpriteManager).
- * Emits the `gui/blood_drop.png` droplet sprite: a few spurts followed by slow drips, simulated from the scene clock.
- * Deterministic for a given start time, advanced only by clock differences (no wall-clock reads).
- */
 public final class BloodEmitter {
     public static final String PARTICLE_IMAGE = "gui/blood_drop.png";
-    public static final float PARTICLE_ZOOM = 0.75f, PARTICLE_ALPHA = 0.75f;   // image blood_particle: zoom 0.75, alpha 0.75
+    public static final float PARTICLE_ZOOM = 0.75f, PARTICLE_ALPHA = 0.75f;
     private static final float GRAVITY = 900f, SQUIRT_INTERVAL = 0.35f;
 
     public static final class Particle {
@@ -34,12 +29,10 @@ public final class BloodEmitter {
         this.random = new Random(seed);
     }
 
-    /** Defaults of Blood(): a quick burst of squirts and occasional drips. */
     public static BloodEmitter standard(long seed) { return new BloodEmitter(0.05, 4, 40, seed); }
 
     public List<Particle> particles() { return particles; }
 
-    /** Advances the simulation to the given scene clock (called once per rendered frame). */
     public void step(double clock) {
         if (Double.isNaN(startClock)) { startClock = clock; lastClock = clock; nextSquirt = clock; }
         double dt = Math.max(0.0, Math.min(0.1, clock - lastClock));

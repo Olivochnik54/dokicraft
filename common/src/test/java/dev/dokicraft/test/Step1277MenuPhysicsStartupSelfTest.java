@@ -12,7 +12,6 @@ import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Targeted Step12_76 tests: shared Settings UI, Minecraft display mode and four-second menu intro. */
 public final class Step1277MenuPhysicsStartupSelfTest {
     private static int passed;
     private static int failed;
@@ -112,7 +111,6 @@ public final class Step1277MenuPhysicsStartupSelfTest {
         Stage stage = Stage.fit(1280, 720, 1280, 720);
         Capture capture = new Capture();
 
-        // Settings from the title menu uses the same full-screen frame but a title nav rail.
         menu.show(DDLCMenu.Screen.SETTINGS);
         check(menu.buttonLabels().subList(0, 6).equals(
                         List.of("New Game", "Load Game", "Settings", "Minecraft", "Quit", "Return")),
@@ -143,7 +141,6 @@ public final class Step1277MenuPhysicsStartupSelfTest {
         menu.press(stage, unseen[0], unseen[1]);
         check(!settings.skipUnseen, "Unseen Text checkbox is bound to the skip preference");
 
-        // Settings entered from the running game keeps the in-game navigation rail.
         menu.setGameMenuContext(true);
         menu.show(DDLCMenu.Screen.SETTINGS);
         check(menu.buttonLabels().subList(0, 8).equals(List.of("History", "Save Game", "Load Game",
@@ -169,7 +166,6 @@ public final class Step1277MenuPhysicsStartupSelfTest {
                 .filter(key -> (key.startsWith("gui/menu_art_") && !key.contains("ghost")) || key.equals("gui/logo.png")).toList();
     }
 
-    /** Exact main-menu timeline from dokicraft-screen-audit.txt (splash.rpy menu_* ATL). */
     private static void testFourSecondChoreography() {
         Probe probe = new Probe();
         DDLCMenu menu = menu(probe, new VnSettings());
@@ -178,12 +174,12 @@ public final class Step1277MenuPhysicsStartupSelfTest {
         menu.show(DDLCMenu.Screen.MAIN);
         Stage stage = Stage.fit(1280, 720, 1280, 720);
         Capture capture = new Capture();
-        menu.render(capture, stage); // GPU/font warm-up barrier; must not consume intro time.
+        menu.render(capture, stage);
         check(menu.presentationAssetsWarmed() && Math.abs(menu.presentationClock()) < 0.0001,
                 "intro starts at t=0 after asset warm-up");
         check(Math.abs(menu.navigationSlideOffsetForTest() + 500f) < 0.01f, "menu_nav_move starts with xoffset -500");
 
-        menu.update(0.5); // t = 0.5
+        menu.update(0.5);
         capture.images.clear(); menu.render(capture, stage);
         check(menuLayerOrder(capture).equals(List.of("gui/menu_art_y.png", "gui/menu_art_n.png", "gui/logo.png",
                         "gui/menu_art_s.png", "gui/menu_art_m.png")),
@@ -193,9 +189,9 @@ public final class Step1277MenuPhysicsStartupSelfTest {
         ImageDraw earlyLogo = capture.images.stream().filter(i -> i.key().equals("gui/logo.png")).findFirst().orElse(null);
         check(earlyLogo != null && earlyLogo.y() + earlyLogo.height() < 0f, "logo waits above the screen (yoffset -300) until 1.925s");
 
-        menu.update(1.0); // 1.5
+        menu.update(1.0);
         check(Math.abs(menu.navigationSlideOffsetForTest() + 500f) < 0.01f, "arc still off-screen at 1.5s");
-        menu.update(0.5); // 2.0
+        menu.update(0.5);
         double expectedNav = -500.0 * (1.0 - (1.0 - Math.pow(0.5, 5.0)));
         check(Math.abs(menu.navigationSlideOffsetForTest() - expectedNav) < 0.05f,
                 "menu_nav_move: easein_quint at 2.0s, got " + menu.navigationSlideOffsetForTest());
@@ -203,7 +199,7 @@ public final class Step1277MenuPhysicsStartupSelfTest {
         check(Math.abs(menu.logoYForTest() - expectedLogo) < 0.05f, "menu_logo_move: easein_bounce at 2.0s, got " + menu.logoYForTest());
         check(probe.impactSounds == 0, "no impact cue before 2.481s");
 
-        menu.update(0.5); // 2.5: past the first bounce contact (2.481)
+        menu.update(0.5);
         capture.images.clear(); menu.render(capture, stage);
         check(Math.abs(menu.navigationSlideOffsetForTest()) < 0.01f, "arc fully in at 2.5s");
         check(probe.impactSounds == 1, "impact cue fires once at 2.481s");
@@ -212,7 +208,7 @@ public final class Step1277MenuPhysicsStartupSelfTest {
         check(capture.fills.stream().anyMatch(f -> (f[0] >>> 24) > 0 && (f[0] & 0xFFFFFF) == 0xFFFFFF),
                 "white menu_fadeout flash (alpha 0.4 -> 0) is drawn right after 2.481s");
 
-        menu.update(1.0); // 3.5: everything has landed
+        menu.update(1.0);
         capture.images.clear(); menu.render(capture, stage);
         ImageDraw landedLogo = capture.images.stream().filter(i -> i.key().equals("gui/logo.png")).findFirst().orElse(null);
         check(landedLogo != null && Math.abs(landedLogo.x() - (240f - 128f * 0.6f / 2f)) < 0.05f
@@ -227,12 +223,11 @@ public final class Step1277MenuPhysicsStartupSelfTest {
         check(monika != null && Math.abs(monika.x() + monika.width() / 2f - 1000f) < 0.05f
                         && Math.abs(monika.y() + monika.height() / 2f - 640f) < 0.05f && Math.abs(monika.width() - 128f) < 0.05f,
                 "Monika rests at xcenter 1000, ycenter 640, zoom 1.00");
-        menu.update(0.6); // 4.1 > 2.481 + 1.5
+        menu.update(0.6);
         capture.images.clear(); menu.render(capture, stage);
         check(capture.images.stream().noneMatch(i -> i.key().equals("gui/menu_particle.png")), "particle_fadeout ends the burst after 1.5s");
     }
 
-    /** screens.rpy file_slots / slider geometry from dokicraft-screen-audit.txt. */
     private static void testExactSlotsAndSliders() {
         Probe probe = new Probe();
         DDLCMenu menu = menu(probe, new VnSettings());

@@ -15,13 +15,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
-/**
- * Imports the supported, data-only subset of Ren'Py's compiled AST into DokiCraft's Node graph.
- * It never evaluates pickle globals or Python source. Python snippets are parsed only by DokiCraft's
- * deliberately limited PyParser; unsupported statements become warnings instead of being executed.
- */
 public final class RpycScriptImporter {
-    /** Ren'Py ATL shorthand properties that expand to independent numeric axes. */
     private static final Map<String, List<String>> ATL_PAIR_PROPERTIES = Map.of(
             "anchor", List.of("xanchor", "yanchor"),
             "pos", List.of("xpos", "ypos"),
@@ -40,10 +34,8 @@ public final class RpycScriptImporter {
     private int currentSlot;
     private int imported;
     private int ignored;
-    /** Emit only the first ten character Show AST shapes across the whole import pass. */
     private int characterShowDiagnosticCount;
     private final Map<String, Integer> ignoredClasses = new TreeMap<>();
-    /** Technical GUI-structure report collected while importing (screens, styles, menu_* ATL, splashscreen). */
     private final ScreenAuditCollector screenAudit = new ScreenAuditCollector();
     public ScreenAuditCollector screenAudit() { return screenAudit; }
 
@@ -67,12 +59,6 @@ public final class RpycScriptImporter {
         return new ImportResult(imported, ignored, ignoredClasses);
     }
 
-    /**
-     * Supplements the global label table from a non-selected RPC2 slot without importing
-     * its ordinary statement flow or init blocks. Some Ren'Py builds distribute global
-     * labels between both pickle streams, while the configured slot contains only a subset.
-     * The selected slot remains authoritative for executable top-level code and duplicates.
-     */
     public List<String> importSupplementalLabels(Script target, String sourceName,
                                                   RpycCompiledScriptReader.CompiledSlot slot) {
         this.script = target;
@@ -114,7 +100,7 @@ public final class RpycScriptImporter {
         String type = object.className();
         String file = text(object.field("filename"), fallbackFile);
         int line = (int) RpycPickleReader.fieldLong(object, "linenumber", 0);
-        try { screenAudit.offer(object, file, line); } catch (RuntimeException ignoredAuditFailure) { /* diagnostics only */ }
+        try { screenAudit.offer(object, file, line); } catch (RuntimeException ignoredAuditFailure) { }
         try {
             switch (type) {
                 case "renpy.ast.Init" -> {
@@ -137,16 +123,13 @@ public final class RpycScriptImporter {
                     convertList(RpycPickleReader.list(object.field("block")), out, false, 0);
                 }
                 case "renpy.ast.Translate" -> {
-                    // Ren'Py restructures ordinary source dialogue into implicit Translate blocks.
-                    // language == None is the game's default/original text and MUST execute inline;
-                    // only language-specific alternatives can be skipped until language selection exists.
                     if (object.field("language") == null) {
                         convertList(RpycPickleReader.list(object.field("block")), out, initContext, priority);
                     } else {
                         ignore(type);
                     }
                 }
-                case "renpy.ast.EndTranslate" -> { /* translation boundary is not a runtime statement */ }
+                case "renpy.ast.EndTranslate" -> { }
                 case "renpy.ast.Say" -> {
                     String what = RpycPickleReader.fieldText(object, "what");
                     if (what == null) { ignore(type); return; }
@@ -189,9 +172,6 @@ public final class RpycScriptImporter {
                     out.add(loop); imported++;
                 }
                 case "renpy.ast.Block" -> {
-                    // Ren'Py wraps nested statement sequences in Block objects in some
-                    // compiled script versions. Flatten only the block container; all
-                    // nested If/While/Label nodes still go through their normal importer.
                     List<?> block = RpycPickleReader.list(object.field("block"));
                     if (block.isEmpty()) block = RpycPickleReader.list(object.field("statements"));
                     if (block.isEmpty()) { ignore(type); return; }
@@ -217,9 +197,6 @@ public final class RpycScriptImporter {
                         if (item.size() < 3) throw new UnsupportedOperationException("bad Menu item layout");
                         String itemText = text(item.get(0), "");
                         Object rawBlock = item.get(2);
-                        // In Ren'Py's compiled Menu AST, block == None is a prompt/header,
-                        // not a selectable answer. Keeping it as the menu caption prevents
-                        // Enter/click from selecting a line that has no body at all.
                         if (rawBlock == null) {
                             if (!itemText.isBlank()) {
                                 menu.captionText = menu.captionText == null || menu.captionText.isBlank()
@@ -234,7 +211,6 @@ public final class RpycScriptImporter {
                         menu.choices.add(choice);
                     }
                     if (menu.choices.isEmpty()) { script.nodes.remove(menu); ignore(type); return; }
-                    // `menu: mc "Sayori..."` compiles to Say(interact=False) + Menu: the line is the menu's prompt.
                     if (!out.isEmpty() && out.get(out.size() - 1) instanceof Node.Say prompt && prompt.captionOnly) {
                         menu.captionVar = prompt.speakerVar;
                         menu.captionText = prompt.text;
@@ -284,14 +260,6 @@ public final class RpycScriptImporter {
                     Object rawImspec = object.field("imspec");
                     List<?> spec = RpycPickleReader.tuple(rawImspec);
                     Node.Show show = add(new Node.Show(), file, line);
-                    // Ren'Py 6.99 serializes ImSpec as
-                    // (name_or_expression, expression_flag, tag, at_list, layer, zorder, behind).
-                    // Some synthetic/alternate RPC2 fixtures use the older index-4 layout;
-                    // imSpecTransformNames accepts both without mistaking `master` for ATL.
-                    // Preserve expression displayables such as Text(...) instead of flattening
-                    // the PyExpr into a bogus image-name string.
-                    // Real 6.99 bytecode puts the expression SOURCE in slot 1 (`show expression ("credits_cg1" + x)`),
-                    // with that same text repeated as the "image name"; a boolean flag only occurs in fixtures.
                     Object expressionSlot = at(spec, 1);
                     if (Boolean.TRUE.equals(expressionSlot)) show.expression = expression(at(spec, 0), file, line, false);
                     else {
@@ -302,12 +270,7 @@ public final class RpycScriptImporter {
                         else show.name = names(at(spec, 0));
                     }
                     show.asTag = noneText(at(spec, 2));
-                    // Any named transform is legal here (`at credits_scroll_right`), not only the t11/f21 presets.
                     show.at.addAll(imSpecSceneTransformNames(spec, file, line));
-                    // Ren'Py 6.99 has used several layouts for the at-transform list:
-                    // ImSpec[3] (primary), ImSpec[4] (legacy fallback), the AST's at_list/at/transforms fields, or a call
-                    // expression held by ATL/PyExpr wrappers. Merge all candidates and
-                    // de-duplicate rather than trusting one version-specific offset.
                     for (String field : List.of("at_list", "at", "transforms")) {
                         Object fallbackAt = object.field(field);
                         if (fallbackAt != null) show.at.addAll(transformNames(fallbackAt, file, line));
@@ -315,9 +278,6 @@ public final class RpycScriptImporter {
                     Object rawAtl = object.field("atl");
                     if (rawAtl instanceof RpycPickleReader.PyObject atlObject
                             && atlObject.className().equals("renpy.atl.RawBlock")) {
-                        // `show yuri stab_6:` + an indented ATL body (hold 2.55 s, then easeout_cubic 0.5 yoffset 300):
-                        // the body becomes a synthetic transform that this show statement runs, instead of
-                        // being flattened into bogus transform names.
                         List<AtlStmt> inline = atlBlock(atlObject, file, line);
                         if (!inline.isEmpty()) {
                             Node.Transform inlineTransform = add(new Node.Transform(), file, line);
@@ -386,15 +346,9 @@ public final class RpycScriptImporter {
                     atlImagePriority = priority;
                     ImageValue.Cues timeline = object.field("atl") == null ? null : imageAtlTimeline(object.field("atl"), file, line);
                     if (timeline != null) {
-                        // Executed Image.atl: frames, pauses and dissolves become a timeline.
                         value = new Expr.Lit(timeline);
                     } else if (object.field("atl") != null && isCgLayerName(name)) {
-                        // DDLC's Image.atl contains the animation, but the canonical still
-                        // image is stored in images.rpa. Always use that static frame (even
-                        // when compiled PyCode contains a placeholder/None expression), so
-                        // s_kill_early and the other END/CG layers remain visible without ATL.
                         String imageName = String.join("_", name).toLowerCase(Locale.ROOT);
-                        // s_kill*_zoom are ATL views of s_kill*.png, not separate files.
                         if (imageName.startsWith("s_kill") && imageName.endsWith("_zoom"))
                             imageName = imageName.substring(0, imageName.length() - "_zoom".length());
                         value = new Expr.Lit("cg/" + imageName + ".png");
@@ -448,9 +402,6 @@ public final class RpycScriptImporter {
                 case "renpy.ast.UserStatement" -> {
                     String rawLine = RpycPickleReader.fieldText(object, "line");
                     if (rawLine == null || rawLine.isBlank()) { ignore(type); return; }
-                    // Compiled Ren'Py 6.99 UserStatement may serialize window commands
-                    // as `window hide(None)` / `window show(None)`. Their optional
-                    // argument is parser metadata, not part of the window action.
                     java.util.regex.Matcher window = java.util.regex.Pattern
                             .compile("^\\s*window\\s+(hide|show)\\s*(?:\\([^)]*\\))?\\s*;?\\s*$",
                                     java.util.regex.Pattern.CASE_INSENSITIVE)
@@ -484,12 +435,6 @@ public final class RpycScriptImporter {
         }
     }
 
-    /**
-     * A few RPC2 files place Label objects inside wrapper AST nodes that are not
-     * part of the executable subset. Their labels still belong to Ren'Py's global
-     * namespace. Walk the inert pickle graph and import any label the normal
-     * structural conversion did not discover as a detached entry point.
-     */
     private void importUnregisteredNestedLabels(List<?> roots) {
         Map<String, RpycPickleReader.PyObject> discovered = discoverLabels(roots);
         for (Map.Entry<String, RpycPickleReader.PyObject> entry : discovered.entrySet()) {
@@ -500,7 +445,6 @@ public final class RpycScriptImporter {
         }
     }
 
-    /** Converts a discovered label only when it is missing or richer than the current slot copy. */
     private boolean importLabelCandidate(String name, RpycPickleReader.PyObject raw, boolean alternateSlot) {
         Node.Label previous = script.labels.get(name);
         Integer previousScore = script.labelBodyScores.get(name);
@@ -517,7 +461,6 @@ public final class RpycScriptImporter {
         return true;
     }
 
-    /** Counts executable AST nodes in a label body, ignoring nested labels and non-default translations. */
     private int labelBodyScore(RpycPickleReader.PyObject label) {
         return countExecutableAst(label.field("block"), new IdentityHashMap<>());
     }
@@ -619,24 +562,18 @@ public final class RpycScriptImporter {
     private Object codePayload(Object value) {
         if (!(value instanceof RpycPickleReader.PyObject code) || !code.className().equals("renpy.ast.PyCode")) return value;
 
-        // In the DDLC RPC2 files PyCode.__getstate__ is a four-part tuple:
-        // (version, PyExpr-or-source, compilation metadata, mode). The source is
-        // state[1], not state[0]. Earlier code read the integer version (1), so
-        // almost every Define/Default/Python/Image node silently failed to import.
         List<?> state = RpycPickleReader.tuple(code.state());
         if (state.size() > 1) {
             Object source = state.get(1);
             if (isCodeSource(source)) return source;
         }
 
-        // Compatibility with older/synthetic two-part layouts and minor Ren'Py variants.
         if (!state.isEmpty() && isCodeSource(state.get(0))) return state.get(0);
         for (int i = 0; i < state.size(); i++) {
             Object candidate = state.get(i);
             if (isCodeSource(candidate)) return candidate;
         }
 
-        // Some Ren'Py versions expose a named source field instead.
         Object field = code.field("code");
         if (isCodeSource(field)) return field;
         return null;
@@ -645,7 +582,6 @@ public final class RpycScriptImporter {
     private boolean isCodeSource(Object value) {
         String source = pySource(value);
         if (source == null || source.isBlank()) return false;
-        // The last PyCode state slot is the execution mode ("eval" / "exec"), not source.
         return !source.equals("eval") && !source.equals("exec");
     }
 
@@ -656,10 +592,6 @@ public final class RpycScriptImporter {
                 || joined.startsWith("s_kill") || joined.startsWith("y_kill") || joined.startsWith("yuri_kill");
     }
 
-    /**
-     * Executes DDLC's CG Image.atl: a sequence of displayables with `pause N`, `with dissolve` and
-     * `repeat`. Returns null when the block holds no displayable sequence (or something unsupported).
-     */
     private int atlImagePriority;
     private int inlineShowAtlCounter;
     private int atlTextCounter;
@@ -699,23 +631,21 @@ public final class RpycScriptImporter {
                             List<?> pair = RpycPickleReader.tuple(entry);
                             if (pair.isEmpty()) continue;
                             Expr shown = expression(pair.get(0), file, line, false);
-                            if (shown instanceof Expr.Lit lit && lit.value() instanceof Number hold) {   // `10.33` == pause 10.33
+                            if (shown instanceof Expr.Lit lit && lit.value() instanceof Number hold) {
                                 addHold(cues, hold.doubleValue());
                                 continue;
                             }
                             String image = imageNameOf(shown);
                             if (image == null && shown instanceof Expr.Call call && call.fn() instanceof Expr.Name fn
                                     && (fn.id().equals("Text") || fn.id().equals("ParameterizedText"))) {
-                                // `Text("Every day,", style=...)`: defined as a synthetic image so the cue can show it.
                                 image = "__atltext_" + (atlTextCounter++);
                                 Node.Image synthetic = add(new Node.Image(), file, line);
                                 synthetic.name = List.of(image); synthetic.value = shown;
                                 script.init.add(new Script.InitEntry(atlImagePriority, synthetic));
                             }
-                            // `yuripupils_move` is a transform (function-driven ATL), never an image to look up.
                             if (image != null && (AtlFunctions.isKnown(image) || image.endsWith("_move"))) continue;
                             double[] position = image == null ? null : AtlProgram.BUILTIN_POSITIONS.get(image);
-                            if (position != null) {   // bare `truecenter` / `topleft`: placement, never a file
+                            if (position != null) {
                                 atlPlacement.put("xalign", new Expr.Lit(position[0]));
                                 atlPlacement.put("yalign", new Expr.Lit(position[1]));
                                 continue;
@@ -725,9 +655,7 @@ public final class RpycScriptImporter {
                             cues.add(new ImageValue.Cue(image, 0.0, with == null ? 0.0 : transitionSeconds(with)));
                         }
                     } else {
-                        // `pause 2.0` is a duration-only interpolation with the "pause" warper.
                         for (Object pairValue : RpycPickleReader.list(op.field("properties"))) {
-                            // `ypos credits_ypos`, `xoffset -205`: placement of the whole image (kept for show-time).
                             List<?> pair = RpycPickleReader.tuple(pairValue);
                             if (pair.size() < 2) continue;
                             String key = text(pair.get(0), null);
@@ -759,11 +687,10 @@ public final class RpycScriptImporter {
         return fallback;
     }
 
-    /** `dissolve` = 0.5 s, Dissolve(x) / Fade(x, ...) read their duration literal, anything else 0.5 s. */
     private static double transitionSeconds(Expr with) {
         if (with instanceof Expr.Lit lit && lit.value() == null) return 0.0;
         if (with instanceof Expr.Call call && call.fn() instanceof Expr.Name fn && fn.id().equals("ImageDissolve")
-                && call.args().size() > 1) return Math.max(0.0, numberOf(call.args().get(1), 0.5));   // ImageDissolve(img, 13.0)
+                && call.args().size() > 1) return Math.max(0.0, numberOf(call.args().get(1), 0.5));
         if (with instanceof Expr.Call call && !call.args().isEmpty()) return Math.max(0.0, numberOf(call.args().get(0), 0.5));
         if (with instanceof Expr.Name name && name.id().equalsIgnoreCase("None")) return 0.0;
         return 0.5;
@@ -775,7 +702,6 @@ public final class RpycScriptImporter {
         return null;
     }
 
-    /** Converts the inert RawBlock representation used by compiled ATL into DokiCraft's safe ATL subset. */
     private List<AtlStmt> atlBlock(Object rawBlock, String file, int line) {
         if (!(rawBlock instanceof RpycPickleReader.PyObject block)
                 || !block.className().equals("renpy.atl.RawBlock")) return List.of();
@@ -843,7 +769,6 @@ public final class RpycScriptImporter {
             }
         }
         if (props.isEmpty()) {
-            // Bare expressions of a compiled transform: `7.8` is a pause, `credits_scroll` another transform.
             List<?> exprs = RpycPickleReader.list(op.field("expressions"));
             if (!exprs.isEmpty()) {
                 List<?> first = RpycPickleReader.tuple(exprs.get(0));
@@ -859,7 +784,6 @@ public final class RpycScriptImporter {
                 }
                 return null;
             }
-            // `pause 0.5` compiles to a duration-only interpolation: keep the wait.
             Object pauseDuration = op.field("duration");
             String pauseText = pauseDuration == null ? null : text(pauseDuration, null);
             if (pauseDuration != null && pauseText != null && !"None".equals(pauseText)
@@ -923,13 +847,6 @@ public final class RpycScriptImporter {
         return result;
     }
 
-    /**
-     * Extracts the transform tuple from the compiled ImSpec. Live DDLC Ren'Py 6.99
-     * stores it in slot 3; old hand-built test fixtures and some RPC2 variants use
-     * slot 4. Only known character transform identifiers are accepted here so the
-     * display layer string "master" (slot 3 in older layouts) cannot become a transform.
-     */
-    /** Scene transforms may be arbitrary named ATL transforms; omit only the layer field. */
     private List<String> imSpecSceneTransformNames(List<?> spec, String file, int line) {
         List<String> result = new ArrayList<>();
         for (int index : new int[]{3, 4}) {
@@ -1004,14 +921,10 @@ public final class RpycScriptImporter {
             result.add(name);
             return;
         }
-        // A PyExpr can encode a tuple/list expression such as `(t21,)` or
-        // `([face],)` rather than preserving the inner strings as a pickle tuple.
         java.util.regex.Matcher matcher = java.util.regex.Pattern
                 .compile("(?<![A-Za-z0-9_])(?:hf[1-4][1-4]|(?:t|i|f|s|h|d|l)[1-4][1-4]|face|front)(?![A-Za-z0-9_])", java.util.regex.Pattern.CASE_INSENSITIVE)
                 .matcher(name.replace(" ", ""));
         while (matcher.find()) result.add(matcher.group());
-        // Parameterized transform calls such as dip(0.5, 2.0) / hop(x, z) keep their argument text so the
-        // scene manager can instantiate the ATL with those values.
         java.util.regex.Matcher calls = java.util.regex.Pattern
                 .compile("(?<![A-Za-z0-9_.])([a-z_][A-Za-z0-9_]*)\\s*\\(([^()]*)\\)").matcher(name);
         while (calls.find()) result.add(calls.group(1) + "(" + calls.group(2).trim() + ")");

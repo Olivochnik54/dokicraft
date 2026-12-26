@@ -9,7 +9,6 @@ import java.lang.reflect.Field;
 import java.nio.file.*;
 import java.util.*;
 
-/** Step 12.90: poem sheet dismissal, ch30_noskip resume, process_list, 11-choice menu, RigMouse, dialogs. */
 public final class Step1290SelfTest {
     private static int passed, failed;
     private static void check(boolean ok, String name) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + name); } }
@@ -55,7 +54,6 @@ public final class Step1290SelfTest {
         return f.get(s);
     }
 
-    /** The sheet must close both over a pause() and over a line that is already waiting underneath. */
     private static void poemSheet() throws Exception {
         String poem = """
 default persistent.playthrough = 3
@@ -87,7 +85,7 @@ label showpoem(poem=None):
     return
 """);
         s.newGame();
-        next(s);   // whichever state the script is in, no press may leave the sheet up
+        next(s);
         check(field(s, "poemPage") == null, "sheet does not survive over waiting dialogue: " + s.currentInteraction());
     }
 

@@ -20,7 +20,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Step 12.85: Image.atl clock, star-layer-only scrolling, layout compat, full flow map. */
 public final class Step1285SelfTest {
     private static int passed, failed;
     private static void check(boolean ok, String name) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + name); } }
@@ -71,7 +70,6 @@ public final class Step1285SelfTest {
         List<String> logs = new ArrayList<>();
         AudioMixer audio = new AudioMixer(new NullAudioBackend(), new VnSettings(), res, x -> {});
 
-        // 1. Image.atl clock: keeps running through dialogue clicks (re-shows of the same timeline).
         DDLCSceneManager manager = new DDLCSceneManager(res, audio, logs::add);
         List<ImageValue.Cue> stages = new ArrayList<>();
         for (int stage = 1; stage <= 3; stage++) for (char v : new char[]{'a', 'b', 'c'})
@@ -79,8 +77,8 @@ public final class Step1285SelfTest {
         manager.defineImage(List.of("y_cg3"), new ImageValue.Cues(stages, false));
         manager.show(List.of("y_cg3"), null, null, null);
         double start = manager.scene.find("y_cg3").cueStart;
-        for (int i = 0; i < 60; i++) manager.scene.tick(0.1);                  // 6 s of dialogue, no restart
-        manager.show(List.of("y_cg3"), null, null, null);                      // the script re-shows the CG on a new line
+        for (int i = 0; i < 60; i++) manager.scene.tick(0.1);
+        manager.show(List.of("y_cg3"), null, null, null);
         Sprite after = manager.scene.find("y_cg3");
         check(Math.abs(after.cueStart - start) < 1e-9, "re-showing the same Image.atl does not restart its clock");
         String frame = after.source.cueAt(manager.scene.clock - after.cueStart).current().path();
@@ -90,7 +88,6 @@ public final class Step1285SelfTest {
         manager.scene.tick(1.0 / 60.0);
         check(manager.scene.clock - mid > 0.016, "scene clock ticks every frame (dt)");
 
-        // 2. Space: only the star layer moves; the room composite stays at its static placement.
         String atl = "transform slide:\n    xoffset 0\n    linear 4.0 xoffset -400\nlabel start:\n    return\n";
         Script script = new Script();
         new RenPyParser(script).parse("t.rpy", atl); script.finish();
@@ -117,13 +114,11 @@ public final class Step1285SelfTest {
         check(b1.composites.get(0).layers().stream().noneMatch(l -> l.path().endsWith("mask_2.png")),
                 "the room composite no longer contains the star layer");
 
-        // 3. layout / _preferences.language (translation mods).
         RenPyVariables plain = new RenPyVariables();
         plain.vars.put("layout", new LayoutCompat());
         check(Boolean.FALSE.equals(plain.eval("layout.is_rtl()")), "layout.is_rtl() is False");
         check(plain.eval("layout.anything_else()") == null, "other layout.* helpers are inert");
 
-        // 4. Flow map over a label: no dialogue, screens and timings kept.
         Pickle label = new Pickle();
         label.op(0x80); label.op(2);
         label.objectStart("renpy.ast.Label");

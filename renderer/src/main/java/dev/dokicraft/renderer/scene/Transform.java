@@ -7,27 +7,20 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * ATL transform properties used by the scene renderer. Long values represent
- * pixels while Double values represent a fraction of the parent dimension.
- */
 public final class Transform {
     public final Map<String, Object> props = new LinkedHashMap<>();
-    /** ATL programs are evaluated against the scene clock on each frame. */
     public final List<AtlProgram> programs = new ArrayList<>();
 
     public Transform() {}
     public Transform(Map<String, Object> p) { if (p != null) props.putAll(p); }
     public Transform with(String k, Object v) { props.put(k, v); return this; }
     public static Object coordinateValue(float value) {
-        // Avoid Java's numeric conditional promotion (Long/Double would both become Double).
         if (Math.abs(value) > 1f) return Long.valueOf(Math.round(value));
         return Double.valueOf(value);
     }
     public static Transform animated(AtlProgram p) { Transform t = new Transform(); t.programs.add(p); return t; }
     public boolean animated() { return !programs.isEmpty(); }
 
-    /** Effective static properties at the specified time after the displayable appeared. */
     public Transform at(double elapsed) {
         Transform eff = new Transform(props);
         for (AtlProgram p : programs)
@@ -45,8 +38,6 @@ public final class Transform {
         t.programs.addAll(programs);
         if (over != null) {
             t.programs.addAll(over.programs);
-            // Position pairs are mutually exclusive in Ren'Py: the most recently
-            // applied pair replaces the earlier alignment/anchor coordinate.
             if (over.props.containsKey("xalign")) { t.props.remove("xpos"); t.props.remove("xanchor"); t.props.remove("xcenter"); }
             if (over.props.containsKey("yalign")) { t.props.remove("ypos"); t.props.remove("yanchor"); t.props.remove("ycenter"); }
             if (over.props.containsKey("xcenter")) { t.props.remove("xalign"); t.props.remove("xpos"); t.props.remove("xanchor"); }
@@ -58,7 +49,6 @@ public final class Transform {
         return t;
     }
 
-    /** Geometry and GPU-independent ATL effects for one displayable. */
     public record Placement(float x, float y, float w, float h, float alpha,
                             float rotation, int xTiles, int yTiles, float additive) {}
 
@@ -77,11 +67,6 @@ public final class Transform {
         return Math.max(1, Math.min(32, result));
     }
 
-    /**
-     * Places and sizes the transformed texture. Rotation uses the enclosing
-     * axis-aligned bounds; the platform backend bakes the same rotation into a
-     * cached texture, so position and rendered bounds stay in agreement.
-     */
     public Placement place(int imgW, int imgH, int vw, int vh, boolean characterDefaults) {
         double zoom = Math.max(0.001, num(props.get("zoom"), 1.0));
         double tileX = tiles(props.get("xtile"));

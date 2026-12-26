@@ -1,6 +1,5 @@
 package dev.dokicraft.renderer;
 
-/** Виртуальная «сцена» (по умолчанию 1280×720), вписанная в экран с полями. */
 public record Stage(float ox, float oy, float scale, int vw, int vh) {
     public static Stage fit(int sw, int sh, int vw, int vh) {
         float s = Math.min(sw / (float) vw, sh / (float) vh);

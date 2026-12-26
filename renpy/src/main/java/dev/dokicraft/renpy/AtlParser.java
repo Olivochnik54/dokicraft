@@ -2,10 +2,6 @@ package dev.dokicraft.renpy;
 
 import java.util.*;
 
-/**
- * Разбор подмножества ATL (Animation and Transformation Language): присваивание свойств, linear/ease/easein/easeout,
- * pause, repeat, parallel, block. Неподдерживаемые операторы пропускаются с предупреждением, а не роняют загрузку.
- */
 public final class AtlParser {
     private static final Set<String> PROPS = Set.of("xpos", "ypos", "xalign", "yalign", "xanchor", "yanchor", "xcenter", "ycenter",
             "xoffset", "yoffset", "zoom", "alpha", "xzoom", "yzoom", "subpixel", "rotate",
@@ -53,7 +49,7 @@ public final class AtlParser {
                 Map<String, Expr> props = new LinkedHashMap<>();
                 if (parseProps(ts, props, file, l.no, warnings)) out.add(new AtlStmt.Set(props));
             } else if (ts.peek().t == Tok.T.NUM) {
-                out.add(new AtlStmt.Pause(PyParser.parseExpr(ts)));              // `7.8` == pause 7.8
+                out.add(new AtlStmt.Pause(PyParser.parseExpr(ts)));
             } else if (kw.equals("truecenter") && l.text.strip().equals(kw)) {
                 out.add(new AtlStmt.Set(Map.of("xalign", new Expr.Lit(0.5), "yalign", new Expr.Lit(0.5))));
             } else if (kw.equals("dizzy") && DIZZY.matcher(l.text.strip()).matches()) {
@@ -67,9 +63,9 @@ public final class AtlParser {
                         + (0.5 - 0.02 * m) + "\n    repeat\n";
                 out.addAll(parse(LineReader.read(beat, file), file, warnings));
             } else if (l.text.strip().matches("[A-Za-z_]\\w*\\s*\\+\\s*[0-9.]+")) {
-                out.add(new AtlStmt.Pause(PyParser.parseExpr(ts)));                  // `t + 2.030`
+                out.add(new AtlStmt.Pause(PyParser.parseExpr(ts)));
             } else if (kw.matches("[A-Za-z_][A-Za-z_0-9]*") && l.text.strip().equals(kw)) {
-                out.add(new AtlStmt.Ref(kw));                                     // another transform by name
+                out.add(new AtlStmt.Ref(kw));
             } else {
                 warnings.add(file + ":" + l.no + ": ATL statement '" + l.text + "' is not supported and was skipped");
             }
@@ -80,7 +76,6 @@ public final class AtlParser {
     private static final java.util.regex.Pattern DIZZY =
             java.util.regex.Pattern.compile("dizzy\\(\\s*([0-9.]+)\\s*,\\s*([0-9.]+)\\s*\\)");
 
-    /** cgs.rpy `transform dizzy(m, t)`: two independent looping offsets. */
     private static AtlStmt dizzy(double m, double t, String file, List<String> warnings) {
         StringBuilder x = new StringBuilder("xoffset 0\n"), y = new StringBuilder("yoffset 0\n");
         for (int v : new int[]{10, 5, -5, -3, -10, 0, 5, 0})
@@ -92,7 +87,6 @@ public final class AtlParser {
                 parse(LineReader.read(y + "repeat\n", file), file, warnings)));
     }
 
-    /** Читает «имя значение [имя значение …]». false — встретилось неподдерживаемое свойство (оператор пропускается). */
     private static boolean parseProps(TokStream ts, Map<String, Expr> into, String file, int line, List<String> warnings) {
         while (!ts.atEnd()) {
             String name = ts.expectName();

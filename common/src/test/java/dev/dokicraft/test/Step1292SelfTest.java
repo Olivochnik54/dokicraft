@@ -12,7 +12,6 @@ import java.lang.reflect.Method;
 import java.nio.file.*;
 import java.util.*;
 
-/** Step 12.92: lyric font, AFM delay, {nw}, quick_menu, RigMouse scope, cosmos flash, letterbox. */
 public final class Step1292SelfTest {
     private static int passed, failed;
     private static void check(boolean ok, String name) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + name); } }
@@ -63,7 +62,6 @@ public final class Step1292SelfTest {
         var line = mgr.scene.find("mcredits_1a");
         check("gui/font/m1.ttf".equals(line.source.font()) && line.source.textSize() == 40f,
                 "lyrics use monika_credits_text: " + line.source.font() + " " + line.source.textSize());
-        // a font far wider than m1 must still not collide
         Step1287SelfTest.Rec r = new Step1287SelfTest.Rec(res);
         mgr.scene.tick(40);
         new DDLCCharacterRenderer().renderAboveUi(r, Stage.fit(1280, 720, 1280, 720), mgr.scene);
@@ -80,9 +78,9 @@ public final class Step1292SelfTest {
         float x = (1280 - (58 + 42 * 4 + 66 + 12 * 5)) / 2f + 58 + 12 + 42 + 12 + 21;
         s.mousePressed(x, 690, 0);
         check(s.isAutoForward(), "Auto clicked");
-        frames(s, 2.5);                 // 1.5 * (25 + 3) / 25 = 1.68 s
+        frames(s, 2.5);
         check(!says(s, "Hi."), "a short line advances quickly");
-        frames(s, 6.0);                 // 2 s typing + 7.5 s
+        frames(s, 6.0);
         check(says(s, "a".repeat(100)), "a long line waits longer: " + s.currentInteraction());
         frames(s, 5.0);
         check(s.currentInteraction() instanceof Interaction.Menu, "stops at the choice");

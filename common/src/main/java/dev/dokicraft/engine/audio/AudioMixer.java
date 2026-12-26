@@ -7,7 +7,6 @@ import dev.dokicraft.resources.ResourceProvider;
 import java.util.*;
 import java.util.function.Consumer;
 
-/** Каналы music/sound/voice, fade in/out, очередь, канальная громкость. */
 public final class AudioMixer {
     private record QueuedTrack(String file, boolean loop, double fadeIn, double relativeVolume,
                                double startAtSeconds, double loopStartSeconds) {}
@@ -26,11 +25,8 @@ public final class AudioMixer {
         String mixerCategory;
         float scriptVolume = 1f, targetScriptVolume = 1f;
         double scriptVolumeRate;
-        /** Approximate playback position for backends that cannot query their decoder. */
         double positionSeconds;
-        /** Ren'Py <loop seconds> point, applied after the first complete pass. */
         double loopStartSeconds;
-        /** Previous native playback position used to detect OpenAL's loop wrap. */
         double lastBackendPosition = Double.NaN;
     }
 
@@ -49,7 +45,6 @@ public final class AudioMixer {
 
     private Ch ch(String name) { return channels.computeIfAbsent(name, k -> new Ch()); }
 
-    /** Map a Ren'Py channel to its mixer (for example music_poem -> music). */
     public void setChannelMixer(String channel, String mixer) {
         if (channel == null || channel.isBlank()) return;
         String normalized = mixer == null ? "" : mixer.trim().toLowerCase(Locale.ROOT);
@@ -66,8 +61,6 @@ public final class AudioMixer {
         return (mixer.equals("music") ? settings.musicVolume : settings.soundVolume) * c.scriptVolume;
     }
 
-    /** Ren'Py set_volume; delay is expressed in seconds. */
-    /** Sets playback rate (1.0 = normal); supported by the OpenAL backend. */
     public void setPitch(String channel, double pitch) {
         Ch c = ch(channel);
         float safe = (float) Math.max(0.25, Math.min(2.0, Double.isFinite(pitch) ? pitch : 1.0));
@@ -97,13 +90,11 @@ public final class AudioMixer {
         play(channel, file, 0, fadeIn, loop, queue, false, 1.0);
     }
 
-    /** Full script-facing playback form, including if_changed, fadeout and relative volume. */
     public void play(String channel, String file, double fadeOut, double fadeIn,
                      boolean loop, boolean queue, boolean ifChanged, double relativeVolume) {
         play(channel, file, fadeOut, fadeIn, loop, queue, ifChanged, relativeVolume, 0.0);
     }
 
-    /** Full playback form with Ren'Py <from seconds> and <loop seconds> metadata. */
     public void play(String channel, String file, double fadeOut, double fadeIn,
                      boolean loop, boolean queue, boolean ifChanged, double relativeVolume,
                      double startAtSeconds) {
@@ -126,11 +117,8 @@ public final class AudioMixer {
             c.queue.add(track);
             return;
         }
-        // A regular play replaces the channel and discards its pending queue.
         if (!queue) c.queue.clear();
         if (fadeOut > 0 && c.active) {
-            // A paused source cannot fade down. Replacing it starts the new track
-            // immediately rather than leaving a pending replacement stuck forever.
             if (c.paused || c.pausing) {
                 c.paused = false;
                 c.pausing = false;
@@ -207,7 +195,6 @@ public final class AudioMixer {
         c.rate = Math.max(0.000001, c.level) / fadeOut;
     }
 
-    /** Pause a channel, optionally fading it down before retaining the source. */
     public void pause(String channel, double fadeOut) {
         Ch c = channels.get(channel);
         if (c == null || !c.active || c.paused || c.pausing || c.stopping) return;
@@ -226,7 +213,6 @@ public final class AudioMixer {
         c.rate = c.level / fadeOut;
     }
 
-    /** Resume a retained channel, optionally fading it back to its pre-pause level. */
     public void unpause(String channel, double fadeIn) {
         Ch c = channels.get(channel);
         if (c == null || !c.active || (!c.paused && !c.pausing)) return;
@@ -247,12 +233,10 @@ public final class AudioMixer {
         backend.setGain(channel, c.level * baseVolume(channel, c) * c.relativeVolume);
     }
 
-    /** Immediately suspend every active channel while Minecraft owns the screen/world. */
     public void pauseAll(double fadeOut) {
         for (String name : new ArrayList<>(channels.keySet())) pause(name, fadeOut);
     }
 
-    /** Resume exactly the retained sources and decoder positions after returning to DokiCraft. */
     public void unpauseAll(double fadeIn) {
         for (String name : new ArrayList<>(channels.keySet())) unpause(name, fadeIn);
     }
@@ -271,11 +255,6 @@ public final class AudioMixer {
 
     public boolean currentLoop(String channel) { Ch c = channels.get(channel); return c != null && c.loop; }
 
-    /**
-     * Returns the current playback position in seconds, or null when the channel
-     * is not actively playing. Uses the native decoder clock when available and a
-     * tick-driven estimate for headless/test backends.
-     */
     public Double getPositionSeconds(String channel) {
         Ch c = channels.get(channel);
         if (c == null || !c.active || c.stopping
@@ -286,7 +265,6 @@ public final class AudioMixer {
         return c.positionSeconds;
     }
 
-    /** Ren'Py-style concise alias for the current channel position. */
     public Double getPos(String channel) { return getPositionSeconds(channel); }
 
     public void tick(double dt) {
@@ -309,10 +287,6 @@ public final class AudioMixer {
                 if (nativePosition == null) {
                     c.positionSeconds += step;
                 } else if (Double.isFinite(nativePosition) && nativePosition >= 0.0) {
-                    // OpenAL's AL_LOOPING replays the whole decoded OGG. Ren'Py's
-                    // `<loop 4.499>` means: play the intro once, then jump back to
-                    // 4.499s whenever the native position wraps to zero. Polling is
-                    // frame-based, so the discontinuity is bounded by one game tick.
                     if (c.loop && c.loopStartSeconds > 0.0
                             && Double.isFinite(c.lastBackendPosition)
                             && nativePosition + 0.02 < c.lastBackendPosition) {

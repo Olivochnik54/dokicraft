@@ -3,40 +3,30 @@ package dev.dokicraft.renpy;
 import java.util.*;
 import java.util.function.UnaryOperator;
 
-/**
- * Исполнитель сценария. Работает «шагами»: step() выполняет узлы до первого взаимодействия
- * (реплика, меню, пауза, ожидание перехода) и возвращает его хосту. Не зависит от Minecraft.
- *
- * Состояние для сохранения — (id узла последнего взаимодействия, стек возвратов) + переменные.
- */
 public final class RenPyInterpreter {
     private static final int MAX_STEPS = 2_000_000;
 
     private final Script script;
     private final RenPyVariables vars;
     private final ScriptHost host;
-    /** Optional host policy for redirects performed by Python renpy.jump() or script jump nodes. */
     private UnaryOperator<String> jumpRedirect = UnaryOperator.identity();
 
     private Node current;
     private final ArrayDeque<Integer> returnStack = new ArrayDeque<>();
     private final ArrayDeque<String> labelReturnStack = new ArrayDeque<>();
     private String currentLabelName;
-    /** Last non-local jump since start(label); lets startup distinguish redirects from normal return. */
     private String lastJumpTarget;
     private Node.Menu pendingMenu;
     private List<Node.Menu.Choice> visibleChoices;
     private record DisplayMenuOption(String caption, Object value) {}
     private record PendingDisplayMenu(List<DisplayMenuOption> options, String caption) {}
     private PendingDisplayMenu pendingDisplayMenu;
-    // renpy.pause() called from Python (console.rpy typing loops): yields a timed Pause, then resumes the Python block.
     private boolean pyPausePending, pyPauseResultReady, pyPauseHard;
     private double pyPauseSeconds;
     private Object displayMenuResult;
     private boolean displayMenuResultReady;
     private String displayMenuScreen;
 
-    /** `screen=` of the renpy.display_menu() call now open (e.g. "rigged_choice"), else null. */
     public String displayMenuScreen() { return pendingDisplayMenu == null ? null : displayMenuScreen; }
     public void setDisplayMenuScreen(String screen) { if (pendingDisplayMenu == null) displayMenuScreen = screen; }
     private Interaction.CallScreen pendingCallScreen;
@@ -59,13 +49,8 @@ public final class RenPyInterpreter {
 
     public RenPyVariables variables() { return vars; }
     public Script script() { return script; }
-    /** Current Ren'Py label name, updated as label/call/jump/return nodes execute. */
     public String currentLabelName() { return currentLabelName; }
 
-    /**
-     * True when the running label, or any label that is still waiting for a `call` to return, starts with
-     * one of the prefixes. Credits use it: `call updateconsole(...)` / `call hideconsole` run inside credits2.
-     */
     public boolean runningInLabelPrefix(String... prefixes) {
         List<String> chain = new ArrayList<>(labelReturnStack);
         chain.add(currentLabelName);
@@ -75,18 +60,12 @@ public final class RenPyInterpreter {
         }
         return false;
     }
-    /** Snapshot of the native call return stack for renpy.context().return_stack. */
     public List<Integer> returnStackSnapshot() { return List.copyOf(returnStack); }
 
     public void setJumpRedirect(UnaryOperator<String> redirect) {
         jumpRedirect = redirect == null ? UnaryOperator.identity() : redirect;
     }
 
-    /**
-     * Sets the current call stack from a Python list. DokiCraft stores opaque statement
-     * references as node ids; label names are accepted as a convenient Ren'Py-compatible
-     * form and are translated to the corresponding label node.
-     */
     public void setReturnStack(Object value) {
         if (!(value instanceof List<?> entries))
             throw new RenPyException("TypeError: renpy.set_return_stack() expects a list");
@@ -96,13 +75,10 @@ public final class RenPyInterpreter {
         labelReturnStack.clear();
         for (Integer id : normalized) {
             returnStack.addLast(id);
-            // Caller-label metadata is private to this interpreter. Keep the parallel
-            // stack aligned when a script replaces the public Ren'Py return stack.
             labelReturnStack.addLast("");
         }
     }
 
-    /** Pops the top call without transferring control to the saved return statement. */
     public Object popCall() {
         if (returnStack.isEmpty()) return null;
         int popped = returnStack.pop();
@@ -117,7 +93,6 @@ public final class RenPyInterpreter {
             if (label != null) return label.id;
         }
         if (entry instanceof List<?> tuple) {
-            // Some compatibility code represents opaque statement references as tuples.
             for (Object part : tuple) if (part instanceof Number number) return number.intValue();
             if (!tuple.isEmpty() && tuple.get(0) instanceof String labelName) {
                 Node.Label label = script.labels.get(labelName);
@@ -132,11 +107,6 @@ public final class RenPyInterpreter {
         return redirected == null || redirected.isBlank() ? requested : redirected;
     }
 
-    /**
-     * Runs the imported init graph in an isolated tolerant environment and returns every
-     * unresolved name/attribute encountered. This never changes the real game variables or
-     * scene host. The subsequent runInit() remains strict and still fails on the first error.
-     */
     public List<RenPyVariables.UnresolvedReference> diagnoseInit() {
         RenPyVariables audit = vars.forkForDiagnostics();
         List<Script.InitEntry> list = new ArrayList<>(script.init);
@@ -163,8 +133,6 @@ public final class RenPyInterpreter {
                     if (!transform.parameterized() && !transform.lazy) AtlProgram.compile(transform.atl, audit::eval);
                 }
             } catch (RenPyException ignored) {
-                // The diagnostic environment is deliberately best-effort. A malformed
-                // expression must not prevent scanning the remaining init entries.
             }
         }
         return audit.unresolvedReferences();
@@ -172,7 +140,6 @@ public final class RenPyInterpreter {
 
     private final Map<String, Node.Transform> lazyTransforms = new HashMap<>();
 
-    /** Compiles the inline ATL bodies of `show X:` statements now, with the variables as they are at this moment. */
     private void materializeInlineAtl(Node owner, List<String> atNames) {
         if (lazyTransforms.isEmpty() || atNames == null) return;
         for (String name : atNames) {
@@ -186,11 +153,10 @@ public final class RenPyInterpreter {
         }
     }
 
-    /** Выполнить define/default/image/transform/init python (в порядке приоритетов). */
     public void runInit() {
         List<Script.InitEntry> list = new ArrayList<>(script.init);
-        list.sort(Comparator.comparingInt(Script.InitEntry::priority)); // сортировка устойчива
-        for (Script.InitEntry e : list)                                    // let transforms reference each other by name
+        list.sort(Comparator.comparingInt(Script.InitEntry::priority));
+        for (Script.InitEntry e : list)
             if (e.node() instanceof Node.Transform t && t.lazy) lazyTransforms.put(t.name, t);
             else if (e.node() instanceof Node.Transform t && !t.parameterized()) AtlProgram.registerNamed(t.name, t.atl);
         for (Script.InitEntry e : list) {
@@ -203,10 +169,6 @@ public final class RenPyInterpreter {
                 else if (n instanceof Node.Image im) host.defineImage(im.name, vars.eval(im.value));
                 else if (n instanceof Node.Transform t && !t.lazy) {
                     if (t.parameterized()) {
-                        // Parameterized ATL must be instantiated with its call-site arguments.
-                        // Evaluating it here would resolve names such as m/t before they exist.
-                        // Keep a harmless registered placeholder so `at transform_name` does not
-                        // turn this deferred feature into an unknown-transform runtime failure.
                         host.defineTransform(t.name, Map.of());
                         host.defineParameterizedTransform(t.name, t.params, t.defaults, t.atl, vars::eval);
                         host.log(n.file + ":" + n.line + ": parameterized ATL transform '" + t.name
@@ -236,10 +198,6 @@ public final class RenPyInterpreter {
 
     public boolean hasLabel(String label) { return script.labels.containsKey(label); }
 
-    /**
-     * Native equivalent of renpy.jump() raised from outside a script node (used by the engine for
-     * Act 3's skip attempt -> ch30_noskip). The return stack is kept, like a script-level jump.
-     */
     public void jumpTo(String label) {
         Node.Label destination = script.labels.get(redirectJumpName(label));
         if (destination == null) throw new RenPyException("renpy.jump target not found: '" + label + "'");
@@ -254,7 +212,6 @@ public final class RenPyInterpreter {
                              String resumeJump, Runnable onResume) {}
     private Interrupt interrupt;
 
-    /** Runs {@code label}; its `jump resumeJump` then returns to the interaction that was interrupted. */
     public void interrupt(String label, String resumeJump, Runnable onResume) {
         Interrupt saved = lastInteractionId < 0 ? null : new Interrupt(script.node(lastInteractionId),
                 new ArrayList<>(returnStack), new ArrayList<>(labelReturnStack), currentLabelName, resumeJump, onResume);
@@ -273,10 +230,8 @@ public final class RenPyInterpreter {
         return true;
     }
 
-    /** Returns the most recent jump target since start(label), or null when control returned normally. */
     public String lastJumpTarget() { return lastJumpTarget; }
 
-    // ---------- сохранение / загрузка ----------
     public record ExecState(int nodeId, List<Integer> returnStack) {}
 
     public ExecState state() {
@@ -296,14 +251,8 @@ public final class RenPyInterpreter {
         interrupt = null;
     }
 
-    /**
-     * Completes a native label interaction such as DDLC's poem minigame and returns
-     * to the node following the original `call poem`. The label's Python body is
-     * deliberately replaced by DokiCraft's native UI state machine.
-     */
     public void returnFromNativeCall() { returnFromNativeCall(null); }
 
-    /** Completes a native `call` and exposes its result through store._return. */
     public void returnFromNativeCall(Object result) {
         vars.vars.put("_return", result);
         if (returnStack.isEmpty()) {
@@ -319,11 +268,6 @@ public final class RenPyInterpreter {
         vars.clearPythonContinuation();
     }
 
-    /**
-     * Cooperative implementation of renpy.display_menu(items). The first call yields
-     * an ordinary choice interaction; after the user selects an item, the Python AST
-     * resumes at the call site and this method returns that item's original value.
-     */
     public Object pythonPause(double seconds, boolean hard) {
         if (pyPauseResultReady) { pyPauseResultReady = false; return Boolean.TRUE; }
         pyPauseSeconds = Math.max(0.0, seconds); pyPauseHard = hard; pyPausePending = true;
@@ -364,11 +308,6 @@ public final class RenPyInterpreter {
         throw new RenPyVariables.PyInteractionSignal();
     }
 
-    /**
-     * Cooperative renpy.call_screen implementation. A call first yields a host-owned
-     * modal interaction. After the host calls chooseCallScreen(value), this method is
-     * re-entered at the original Python call site and returns that exact value.
-     */
     public Object callScreen(String screenName, List<Object> args, Map<String, Object> kwargs) {
         if (callScreenResultReady) {
             Object result = callScreenResult;
@@ -383,7 +322,6 @@ public final class RenPyInterpreter {
         throw new RenPyVariables.PyInteractionSignal();
     }
 
-    /** Complete the suspended call_screen and make its return value available to Python. */
     public void chooseCallScreen(Object result) {
         if (pendingCallScreen == null) throw new IllegalStateException("No call_screen is pending");
         callScreenResult = result;
@@ -427,13 +365,8 @@ public final class RenPyInterpreter {
         }
     }
 
-    /** Resolved file path and native playback offsets for a Ren'Py audio expression. */
     private record AudioPlaybackSpec(String file, boolean loop, double startAtSeconds, double loopStartSeconds) {}
 
-    /**
-     * DDLC declares music aliases with values such as "<loop 4.499>bgm/2.ogg".
-     * The first pass plays the whole file; later passes seek to the declared loop point.
-     */
     private static AudioPlaybackSpec resolveAudioPlayback(Object value, boolean defaultLoop) {
         if (value == null) return new AudioPlaybackSpec(null, defaultLoop, 0.0, 0.0);
         String text = Py.str(value).trim();
@@ -466,12 +399,6 @@ public final class RenPyInterpreter {
     }
 
 
-    /**
-     * Compiled chapter sources provide a fallback chapter number when their store
-     * assignment is unavailable. The first chapter is special: its opening poem is
-     * recorded at index zero, so script-ch1 cannot advance chapter until its own
-     * explicit post-poem assignment executes.
-     */
     private void updateChapterForLabel(Node.Label label) {
         if (label == null) return;
         String chapterText = null;
@@ -481,9 +408,6 @@ public final class RenPyInterpreter {
                     .matcher(label.file.replace((char) 92, '/'));
             if (byFile.find()) chapterText = byFile.group(1);
         }
-        // Some RPC2 variants retain the label's source as a shared filename or omit
-        // it entirely. DDLC's chapter entry labels are consistently named ch1_... to
-        // ch5_..., so use that stable prefix only when the file path was unavailable.
         if (chapterText == null && label.name != null) {
             java.util.regex.Matcher byLabel = java.util.regex.Pattern
                     .compile("^ch([1-5])(?:_|$)", java.util.regex.Pattern.CASE_INSENSITIVE)
@@ -495,18 +419,13 @@ public final class RenPyInterpreter {
                 long nextChapter = Long.parseLong(chapterText);
                 long currentChapter = vars.vars.get("chapter") instanceof Number number
                         ? number.longValue() : 0L;
-                // The first chapter file contains the first poem minigame before its
-                // explicit `$ chapter = 1` assignment. Do not advance it at label entry:
-                // that poem must be stored in poemwinner[0]. Later chapter files retain
-                // the source-name fallback for compiled variants whose assignment node
-                // was lost by the importer.
                 if (nextChapter == 1L && currentChapter == 0L) return;
                 Object previous = vars.vars.put("chapter", nextChapter);
                 if (!Objects.equals(previous, nextChapter))
                     host.log("[chapter] entered " + label.name + " from "
                             + (label.file == null ? "<unknown source>" : label.file)
                             + "; chapter=" + nextChapter);
-            } catch (NumberFormatException ignored) { /* fixed one-digit chapter pattern */ }
+            } catch (NumberFormatException ignored) { }
         }
     }
 
@@ -516,9 +435,6 @@ public final class RenPyInterpreter {
                 currentLabelName = l.name;
                 updateChapterForLabel(l);
                 current = l.next;
-                // DDLC's original poem label relies on Ren'Py's legacy procedural
-                // `ui` module. DokiCraft supplies that one high-value minigame as a
-                // native interactive surface instead of silently auto-selecting words.
                 if (l.name.equals("poem") && vars.vars.get("full_wordlist") instanceof List<?>) {
                     lastInteractionId = l.id;
                     return new Interaction.PoemGame(l.id);
@@ -534,7 +450,7 @@ public final class RenPyInterpreter {
                     current = p.next;
                 } catch (RenPyVariables.PyInteractionSignal requestedInteraction) {
                     lastInteractionId = p.id;
-                    current = p; // The Python list resumes at the suspended call site after host input.
+                    current = p;
                     if (pyPausePending) {
                         pyPausePending = false; pyPauseResultReady = true;
                         return new Interaction.Pause(pyPauseSeconds, false, pyPauseHard, p.id);
@@ -569,10 +485,6 @@ public final class RenPyInterpreter {
                     jumped = true;
                     vars.clearUserInteractionRequest();
                 }
-                // Legacy Ren'Py code such as showpoem() calls renpy.ui.interact()
-                // from inside a Python function. Yield only after the whole Python
-                // node finishes, preserving the function's remaining statements and
-                // avoiding a blocked Minecraft render thread.
                 RenPyVariables.PendingPause requestedPause = jumped ? null : vars.consumePauseRequest();
                 if (requestedPause != null) {
                     lastInteractionId = p.id;
@@ -581,9 +493,6 @@ public final class RenPyInterpreter {
             }
             case Node.Say s -> {
                 if (s.captionOnly) { current = s.next; break; }
-                // A `window hide` in the previous block is only temporary in DDLC.
-                // Every subsequent say, including narrator dialogue with no speaker,
-                // implicitly restores the standard textbox.
                 host.window(true);
                 lastInteractionId = s.id;
                 current = s.next;
@@ -677,7 +586,7 @@ public final class RenPyInterpreter {
                 if (m.captionVar != null) capName = displayName(resolveSpeaker(m.captionVar, null, m), m);
                 return new Interaction.Menu(cap, capName, labels, m.id);
             }
-            case Node.Define d -> current = d.next;      // не должно попадать в поток, но безопасно
+            case Node.Define d -> current = d.next;
             case Node.Image i -> current = i.next;
             case Node.Transform t -> current = t.next;
             default -> throw new RenPyException(n.file, n.line, "Cannot execute " + n.getClass().getSimpleName());
@@ -728,8 +637,6 @@ public final class RenPyInterpreter {
         Object value = c.name;
         if (c.dynamicName) {
             try {
-                // Ren'Py treats a string name as a Python expression and evaluates it
-                // each time the character speaks. Callable names are invoked per line.
                 if (value instanceof String expression) {
                     value = vars.eval(PyParser.parseExprString(expression, n.file, n.line));
                 }
@@ -755,7 +662,6 @@ public final class RenPyInterpreter {
             spk = resolveSpeaker(s.speakerVar, s.speakerLiteral, s);
             name = displayName(spk, s);
         }
-        // «e happy "..."» — неявный show с атрибутами
         if (!s.attrs.isEmpty()) {
             String tag = spk.imageTag != null ? spk.imageTag : s.speakerVar;
             List<String> nm = new ArrayList<>(); nm.add(tag); nm.addAll(s.attrs);

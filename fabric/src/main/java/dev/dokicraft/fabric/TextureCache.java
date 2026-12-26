@@ -19,10 +19,6 @@ import java.awt.RenderingHints;
 import java.util.Optional;
 import java.util.function.Consumer;
 
-/**
- * Загружает исходные изображения из ResourceProvider в динамические текстуры Minecraft (LRU, до 64 штук).
- * Файлы пользователя остаются на его диске — в ресурспак/JAR ничего не копируется.
- */
 final class TextureCache {
     record Entry(Identifier id, int w, int h) {}
 
@@ -41,15 +37,10 @@ final class TextureCache {
     Entry get(String key) {
         if (map.containsKey(key)) return map.get(key);
         Entry e = load(key);
-        map.put(key, e);              // null тоже кэшируется, чтобы не читать файл каждый кадр
+        map.put(key, e);
         return e;
     }
 
-    /**
-     * Bakes one character's split layers into a single 960x960 RGBA image on the CPU.
-     * Offsets are applied at native integer-pixel coordinates, then the combined texture
-     * is uploaded once and scaled by Minecraft, avoiding independent layer resampling seams.
-     */
     Entry getComposite(List<dev.dokicraft.renderer.scene.ImageSource.Layer> layers,
                        int canvasWidth, int canvasHeight) {
         if (layers == null || layers.isEmpty() || canvasWidth <= 0 || canvasHeight <= 0) return null;
@@ -75,9 +66,6 @@ final class TextureCache {
                         || normalizedLayerPath.endsWith("images/yuri/oneeye.png")
                         || normalizedLayerPath.contains("/images/yuri/oneeye2.png")
                         || normalizedLayerPath.endsWith("images/yuri/oneeye2.png")) {
-                    // The one-eye Yuri face artwork meets the split body at the neck.
-                    // Extend its lower edge by two native pixels before upload so the
-                    // CPU composite has a real overlap (no post-scale transparent seam).
                     graphics.drawImage(decoded, layer.x(), layer.y(), layer.x() + decoded.getWidth(),
                             layer.y() + decoded.getHeight() + 2, 0, 0, decoded.getWidth(), decoded.getHeight(), null);
                 } else {
@@ -105,12 +93,6 @@ final class TextureCache {
         }
     }
 
-    /**
-     * Creates a cached transform texture for rotation, tiling and additive ATL. The source
-     * remains in the user's RPA provider; only the derived GPU texture is held in memory.
-     * Rotation is baked around the texture centre so it works with GuiGraphicsExtractor,
-     * whose API intentionally exposes no stable matrix rotation call across MC 26.x.
-     */
     Entry getTransformed(String key, float rotationDegrees, int xTiles, int yTiles, float additive) {
         if (key == null) return null;
         int tx = Math.max(1, Math.min(32, xTiles));
@@ -142,7 +124,6 @@ final class TextureCache {
         }
     }
 
-    /** Transform a character/CG composite after its native integer-pixel layers have been merged. */
     Entry getCompositeTransformed(List<dev.dokicraft.renderer.scene.ImageSource.Layer> layers,
                                   int canvasWidth, int canvasHeight, float rotationDegrees,
                                   int xTiles, int yTiles, float additive) {
@@ -253,12 +234,6 @@ final class TextureCache {
         return new Entry(id, width, height);
     }
 
-    /**
-     * Keep the original decoded image on the GPU. The previous CPU-side resize/re-encode path
-     * repeatedly quantized animated sprites, added a second resampling pass and made the result
-     * softer/jaggier depending on the animation frame. Filtering is now performed by the texture
-     * sampler selected by SmoothDynamicTexture.
-     */
     Entry getForSize(String key, int requestedWidth, int requestedHeight) {
         return get(key);
     }
@@ -267,7 +242,7 @@ final class TextureCache {
         Optional<byte[]> data = res.read(key);
         if (data.isEmpty()) { warn.accept("Image not found: " + key); return null; }
         try {
-            byte[] png = ImageCodec.toPng(data.get());        // NativeImage читает только PNG
+            byte[] png = ImageCodec.toPng(data.get());
             NativeImage img = NativeImage.read(new ByteArrayInputStream(png));
             int width = img.getWidth();
             int height = img.getHeight();

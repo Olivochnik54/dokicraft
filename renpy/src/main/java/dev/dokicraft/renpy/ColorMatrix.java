@@ -5,10 +5,6 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
-/**
- * Ren'Py 5x5 colour matrix (im.matrix / TintMatrix / SaturationMatrix ...). Row-major, applied to the
- * column vector [r g b a 1] with every channel in 0..1. {@code a * b} applies b first, then a.
- */
 public final class ColorMatrix implements PyBinaryOperator {
     private final double[] m;
 
@@ -59,7 +55,6 @@ public final class ColorMatrix implements PyBinaryOperator {
         double[] v = identity().m; v[18] = o; return new ColorMatrix(v);
     }
 
-    /** Maps black to {@code black} and white to {@code white} by luminance. */
     public static ColorMatrix colorize(double[] black, double[] white) {
         double[] v = new double[25];
         double[] lum = {0.2126, 0.7152, 0.0722};
@@ -88,7 +83,6 @@ public final class ColorMatrix implements PyBinaryOperator {
         throw new RenPyException("TypeError: unsupported operand for colour matrix: " + operator);
     }
 
-    /** Applies the matrix to one non-premultiplied ARGB pixel. */
     public int apply(int argb) {
         double a = ((argb >>> 24) & 255) / 255.0, r = ((argb >>> 16) & 255) / 255.0,
                 g = ((argb >>> 8) & 255) / 255.0, b = (argb & 255) / 255.0;
@@ -101,12 +95,10 @@ public final class ColorMatrix implements PyBinaryOperator {
 
     private static int to8(double v) { return (int) Math.round(Math.max(0, Math.min(1, v)) * 255); }
 
-    // ----------------------------------------------------------------- derived displayables
     private static final String PREFIX = "\u0001src:";
     private static final Map<String, Object> DERIVED = new ConcurrentHashMap<>();
     private static final AtomicLong IDS = new AtomicLong();
 
-    /** Registers a non-file displayable (colour-matrix image, nested composite) and returns a pseudo path. */
     public static String registerDerived(Object displayable) {
         String key = PREFIX + IDS.incrementAndGet();
         DERIVED.put(key, displayable);
@@ -116,7 +108,6 @@ public final class ColorMatrix implements PyBinaryOperator {
     public static boolean isDerivedPath(String path) { return path != null && path.startsWith(PREFIX); }
     public static Object derived(String path) { return DERIVED.get(path); }
 
-    /** Parses either 25 numbers or a list of 20/25 numbers. */
     public static ColorMatrix fromValues(List<Object> a) {
         List<Object> values = a.size() == 1 && a.get(0) instanceof List<?> l ? new java.util.ArrayList<>(l) : a;
         if (values.size() != 25 && values.size() != 20) throw new RenPyException("TypeError: im.matrix expects 20 or 25 values");

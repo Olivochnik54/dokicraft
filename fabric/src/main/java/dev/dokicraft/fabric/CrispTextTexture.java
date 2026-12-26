@@ -8,10 +8,6 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 
 import java.util.function.Supplier;
 
-/**
- * Text glyphs are rasterized above physical framebuffer resolution and coverage-filtered
- * exactly once. Nearest sampling preserves those final physical pixels without another blur.
- */
 final class CrispTextTexture extends DynamicTexture {
     CrispTextTexture(Supplier<String> label, NativeImage image) {
         super(label, image);

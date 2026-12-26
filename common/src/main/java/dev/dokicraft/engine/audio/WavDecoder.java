@@ -2,7 +2,6 @@ package dev.dokicraft.engine.audio;
 
 import java.io.IOException;
 
-/** Разбор PCM16 WAV без javax.sound. */
 public final class WavDecoder {
     public record Pcm(short[] samples, int channels, int sampleRate) {}
 
@@ -27,7 +26,6 @@ public final class WavDecoder {
     private static int le16(byte[] b, int o) { return (b[o] & 0xFF) | (b[o + 1] & 0xFF) << 8; }
     private static int le32(byte[] b, int o) { return le16(b, o) | le16(b, o + 2) << 16; }
 
-    /** Кодирование (для процедурных тестовых звуков). */
     public static byte[] encode(short[] s, int rate) {
         byte[] out = new byte[44 + s.length * 2];
         put(out, 0, "RIFF"); le(out, 4, 36 + s.length * 2); put(out, 8, "WAVE"); put(out, 12, "fmt "); le(out, 16, 16);

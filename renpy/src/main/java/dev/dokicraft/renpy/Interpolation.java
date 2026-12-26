@@ -1,6 +1,5 @@
 package dev.dokicraft.renpy;
 
-/** Подстановка [переменных] в текст реплик. «[[» означает литеральную «[». */
 public final class Interpolation {
     public static String apply(String text, RenPyVariables vars, String file, int line) {
         if (text.indexOf('[') < 0) return text;

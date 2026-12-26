@@ -8,9 +8,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.zip.InflaterInputStream;
 
-/** Reads the RPC2 container and inflates its numbered zlib slots.
- *  It does not deserialize or execute the pickle payloads.
- */
 public final class RpycContainerReader {
     private static final byte[] MAGIC = {'R','E','N','P','Y',' ','R','P','C','2'};
     private static final int HEADER_START = 10;
@@ -33,7 +30,6 @@ public final class RpycContainerReader {
         return readInternal(file, null);
     }
 
-    /** Inflates only the requested slot while validating the complete slot table. */
     public static Slot readSlot(byte[] file, int slotNumber) throws IOException {
         if (slotNumber <= 0) throw new IOException("RPC2 slot number must be positive");
         List<Slot> selected = readInternal(file, slotNumber);

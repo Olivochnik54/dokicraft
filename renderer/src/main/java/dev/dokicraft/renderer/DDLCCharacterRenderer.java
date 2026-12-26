@@ -13,12 +13,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/** Отрисовка персонажей, фокуса говорящего и оверлея перехода fade. */
 public final class DDLCCharacterRenderer {
     private final Map<String, Float> focusByCharacter = new HashMap<>();
-    /** Explicit zorder from which even character sprites are overlays above the dialogue UI. */
     static final int OVERLAY_ZORDER = 4;
-    /** transforms.rpy focus(): z*1.05 on the 0.75 virtual base. */
     private static final double FOCUS_ZOOM = 0.7875;
     private List<Sprite> deferredUiSprites = List.of();
     private Map<String, Float> deferredFocus = Map.of();
@@ -28,21 +25,14 @@ public final class DDLCCharacterRenderer {
         render(b, st, scene, null, 0.0);
     }
 
-    /**
-     * Render characters with DDLC speaking focus. Every displayable belonging to
-     * the same character shares one focus value, so composite body/face layers move
-     * and scale as a single group without seams.
-     */
     public void render(RenderBackend b, Stage st, SceneState scene, String activeSpeaker, double dt) {
         renderInternal(b, st, scene, activeSpeaker, dt, false, true);
     }
 
-    /** Render every character below dialogue/namebox UI; only non-character overlays may be deferred. */
     public void renderBeforeUi(RenderBackend b, Stage st, SceneState scene, String activeSpeaker, double dt) {
         renderInternal(b, st, scene, activeSpeaker, dt, true, false);
     }
 
-    /** Draw explicitly high-z non-character overlays after dialogue; character sprites never enter this pass. */
     public void renderAboveUi(RenderBackend b, Stage st, SceneState scene) {
         for (Sprite sprite : deferredUiSprites)
             draw(b, st, sprite, scene.clock, deferredFocus.getOrDefault(sprite.tag, 0f), deferredActorCount);
@@ -89,30 +79,20 @@ public final class DDLCCharacterRenderer {
         ghosts.sort(SceneState.DRAW_ORDER);
         for (Sprite s : ghosts) draw(b, st, s, scene.clock, 0f, actorCount);
 
-        // Character sprites are always part of the master/sprites layer below the
-        // textbox, namebox and quick-menu. Explicit high zorder is retained only for
-        // non-character foreground displayables (for example scripted overlays).
         List<Sprite> ordinary = new ArrayList<>();
         List<Sprite> deferred = new ArrayList<>();
         for (Sprite sprite : live) {
             boolean characterSprite = characterOf(sprite) != null;
-            // Layer stack: scene < noise < textbox / Menu choices / quick_menu < overlays. A character that the
-            // script explicitly raises to zorder >= OVERLAY_ZORDER (`show yuripupils zorder 10`, Monika's Act 3
-            // jump-scares) is an overlay and is painted over the dialogue window; ordinary zorder 1..3 actors stay below it.
             if (deferHighZorder && sprite.zorder >= 3 && (!characterSprite || sprite.zorder >= OVERLAY_ZORDER)) deferred.add(sprite);
             else ordinary.add(sprite);
         }
         ordinary.sort(Comparator
                 .comparingInt((Sprite s) -> {
                     if (s.zorder >= 3) return s.zorder;
-                    // Focus changes only the ordinary character ordering: speaker 2,
-                    // all other characters 1. Both remain strictly below textbox/namebox.
                     return focusFrame.getOrDefault(s.tag, 0f) > 0.001f ? 2 : 1;
                 })
                 .thenComparing(SceneState.DRAW_ORDER));
         deferred.sort(SceneState.DRAW_ORDER);
-        // Blood particles are always painted above the sprites they spray on (Yuri's stab_1..6 are re-shown
-        // after the emitter, which would otherwise bury the drops under the body).
         for (Sprite sprite : ordinary)
             if (sprite.emitter == null) draw(b, st, sprite, scene.clock, focusFrame.getOrDefault(sprite.tag, 0f), actorCount);
         for (Sprite sprite : ordinary)
@@ -135,7 +115,6 @@ public final class DDLCCharacterRenderer {
         }
     }
 
-    /** One `onlayer front` sprite (no speaker focus, no master-layer placement). */
     void drawFront(RenderBackend b, Stage st, Sprite s, double clock) { draw(b, st, s, clock, 0f, 1); }
 
     private void draw(RenderBackend b, Stage st, Sprite s, double clock, float focus, int actorCount) {
@@ -143,7 +122,6 @@ public final class DDLCCharacterRenderer {
         if (s.source.isText()) { drawText(b, st, s, clock); return; }
         boolean credits = s.tag.startsWith("credits_") || s.atNames.stream().anyMatch(n -> n.startsWith("credits_"));
         if (!credits && (s.source.hasCues() || s.source.animatedFrames())) {
-            // Image ATL frames (y_glitch_head, yuri dragon): draw the current frame with the sprite's own transform.
             dev.dokicraft.renderer.scene.ImageSource animated = s.source;
             dev.dokicraft.renderer.scene.ImageSource current = animated.hasCues()
                     ? animated.cueAt(clock - s.cueStart).current()
@@ -155,8 +133,6 @@ public final class DDLCCharacterRenderer {
         }
         if (s.source.style() != null && s.source.style().startsWith("rects:")) { drawRects(b, st, s, clock); return; }
         if ("console_bg".equalsIgnoreCase(s.tag)) {
-            // console.rpy: image console_bg = "#333", topleft, alpha 0.75, size (480, 180). It carries zorder 100, i.e.
-            // it is an overlay above the dialogue UI and above CG such as y_kill, so it is painted here.
             float a = s.alpha(clock);
             if (a > 0f) Draw.rect(b, st, 0, 0, 480, 180, Draw.withAlpha(0xFF333333, 0.75f * a));
             return;
@@ -172,8 +148,6 @@ public final class DDLCCharacterRenderer {
             return;
         }
         String path = s.source.path();
-        // credits.rpy displayables are plain screen-space images: Ren'Py's default position is the top-left
-        // corner, not the bottom-centre character placement.
         if (credits && s.source.hasCues()) path = s.source.cueAt(clock - s.cueStart).current().path();
         if (credits && path == null && !s.source.composite()) return;
         if (isEarlyEndingCg(s) && path != null) {
@@ -183,7 +157,6 @@ public final class DDLCCharacterRenderer {
                 float width = size[0] * (st.vh() / (float) size[1]) * st.scale();
                 b.image(path, st.x(240f), st.y(0f), width, height, s.alpha(clock));
             }
-            // Never stretch the portrait ending art to 16:9; wait for its native size.
             return;
         }
         int[] size = s.source.composite() ? Composite.size(b, s.source) : b.imageSize(path);
@@ -196,28 +169,20 @@ public final class DDLCCharacterRenderer {
         boolean closeUpPreset = Boolean.TRUE.equals(effective.props.get("closeUpPreset"));
         double baseZoom = number(effective.props.get("zoom"), 1.0);
         double baseYOffset = number(effective.props.get("yoffset"), 0.0);
-        // face/front keep exactly what transforms.rpy says; dialogue focus never rescales or lifts them.
         if (focusPreset && !closeUpPreset) {
-            // f11/f21/... are authored as a focused preset, but must not keep a
-            // silent character enlarged after the active speaker changes.
             baseZoom = 0.75;
             baseYOffset = 0.0;
         }
         if (focus > 0f && !closeUpPreset) {
             if (actorCount <= 1) {
-                // A lone speaker stands still: only an authored transform moves or scales the sprite.
                 if (focusPreset) effective.with("zoom", FOCUS_ZOOM).with("yoffset", 0.0);
             } else {
-                // With two to four people on stage, focus is shown by a small 5%
-                // scale increase and a subtler lift than the single-character pose.
                 effective.with("zoom", baseZoom * (1.0 + 0.05 * focus));
                 effective.with("yoffset", baseYOffset - 7.0 * focus);
             }
         } else if (focusPreset) {
             effective.with("zoom", actorCount <= 1 ? FOCUS_ZOOM : 0.75).with("yoffset", 0.0);
         }
-        // Apply the resolved layout centre after the pose/focus transform. DDLC's
-        // t21/t22/t31-t33 positions must remain stable when facial poses change.
         if (s.centerX != null) effective.with("xcenter", Transform.coordinateValue(s.centerX));
         float motionAlpha = 1f;
         if (characterOf(s) != null) {
@@ -228,7 +193,6 @@ public final class DDLCCharacterRenderer {
                 if (!Float.isNaN(x)) x = s.motion.x(x, clock);
                 effective.with("zoom", zoom).with("yoffset",
                         number(effective.props.get("yoffset"), 0.0) + s.motion.yoffset(clock));
-                // coordinateValue() would read |x| <= 1 as a fraction; a sliding sprite passes through 0.
                 if (!Float.isNaN(x)) effective.with("xcenter", Long.valueOf(Math.round(x)));
                 motionAlpha = s.motion.alpha(clock);
             }
@@ -239,7 +203,7 @@ public final class DDLCCharacterRenderer {
         float alpha = s.alpha(clock) * p.alpha() * motionAlpha;
         if (alpha <= 0f) return;
         float x = p.x() + s.dx(clock) * st.vw();
-        if (isFaceOverlay(s.tag))                     // authored against zoom 0.80 / ypos 741.6, drawn at 0.75 / 735
+        if (isFaceOverlay(s.tag))
             p = new Transform.Placement(640f + (p.x() - 640f) * 0.9375f, 735f + (p.y() - 741.6f) * 0.9375f,
                     p.w() * 0.9375f, p.h() * 0.9375f, p.alpha(), p.rotation(), p.xTiles(), p.yTiles(), p.additive());
         if (isFaceOverlay(s.tag)) x = p.x() + s.dx(clock) * st.vw();
@@ -247,7 +211,6 @@ public final class DDLCCharacterRenderer {
         float drawX = st.x(x), drawY = st.y(p.y());
         float drawW = p.w() * st.scale(), drawH = p.h() * st.scale();
         if (s.source.composite() && Composite.hasPupils(s.source)) {
-            // Never baked into one texture: the pupil layer moves on the sprite's own clock.
             Composite.draw(b, s.source, drawX, drawY, drawW, drawH, alpha,
                     characterGroup ? st.scale() : 0f, clock - s.atlStart);
         } else if (s.source.composite()) {
@@ -258,11 +221,8 @@ public final class DDLCCharacterRenderer {
                         characterGroup ? st.scale() : 0f);
             }
         } else {
-            // Expand each edge by half a virtual canvas pixel (one pixel total)
-            // so split body/head layers remain sealed at 0.7875 zoom.
             float overlap = characterGroup ? st.scale() : 0f;
             if (dev.dokicraft.renpy.AtlFunctions.isPupilLayer(path)) {
-                // `show yuripupils`: the pupil layer itself floats on its own.
                 double[] d = path.endsWith("yuri/eyes2.png")
                         ? dev.dokicraft.renpy.AtlFunctions.yuripupilsJitter(clock - s.atlStart)
                         : dev.dokicraft.renpy.AtlFunctions.pupilDrift(clock);
@@ -280,7 +240,6 @@ public final class DDLCCharacterRenderer {
                 || tag.equals("natsuki_ghost_blood") || tag.equals("y_glitch_head");
     }
 
-    /** RectCluster: {@code count} black rectangles that jump to new offsets every frame around the image's pos. */
     private void drawRects(RenderBackend b, Stage st, Sprite s, double clock) {
         String[] spec = s.source.style().split(":");
         int count = Integer.parseInt(spec[1]), area = Integer.parseInt(spec[2]);
@@ -354,8 +313,6 @@ public final class DDLCCharacterRenderer {
 
     private void drawText(RenderBackend b, Stage st, Sprite s, double clock) {
         String text = typed(s, clock);
-        // `Text(...) with ImageDissolve("images/menu/wipeleft.png", N)`: written out left to right. The mask is
-        // applied at its own width, so a short line finishes long before the full N seconds.
         double wipeStart = number(s.transform.props.get("wipe_start"), -1.0);
         String wiped = null;
         if (wipeStart >= 0) {
@@ -369,7 +326,6 @@ public final class DDLCCharacterRenderer {
                     Math.max(1f, s.source.textSize()), false, false) <= front) end++;
             wiped = text.substring(0, end);
         }
-        // A wider font than credits.rpy was laid out for must never make neighbouring lyrics collide.
         float fit = 1f;
         if (s.transform.props.get("lyric_row") instanceof java.util.List<?> row) {
             for (int i = 1; i < row.size(); i++) {
@@ -403,7 +359,6 @@ public final class DDLCCharacterRenderer {
         float alpha = s.alpha(clock) * p.alpha();
         if (alpha <= 0f) return;
         float x = p.x() + s.dx(clock) * st.vw();
-        // `zoom` scales the glyphs too (credits "made with love by": zoom 0.75), not only the layout box.
         float zoom = fit * (float) number(s.transform.at(clock - s.atlStart).props.get("zoom"), 1.0);
         if (zoom != 1f) {
             size *= zoom;
@@ -412,13 +367,11 @@ public final class DDLCCharacterRenderer {
         }
         float centerX = x + p.w() * 0.5f;
         boolean leftAligned = s.source.style() != null && s.source.style().toLowerCase(Locale.ROOT).startsWith("console_text");
-        if (wiped != null) lines[0] = wiped;   // placed by the full line's width, so it does not slide
+        if (wiped != null) lines[0] = wiped;
         for (int i = 0; i < lines.length; i++) {
             float lineX = leftAligned ? x : centerX - lineWidths[i] * 0.5f;
             float lineY = p.y() + i * lineHeight;
             if ("poem_glitch".equalsIgnoreCase(s.source.style())) {
-                // The indexed y3 font is intentionally overprinted in tiny offsets
-                // to suggest a corrupted typeface while remaining text-only.
                 b.textWithFont(s.source.font(), lines[i], st.x(lineX - 1.2f), st.y(lineY + 0.6f),
                         size * st.scale(), Draw.withAlpha(0xFF8A335C, alpha * 0.30f),
                         true, s.source.italic(), false);
@@ -427,7 +380,6 @@ public final class DDLCCharacterRenderer {
                         true, s.source.italic(), false);
             }
             if (!leftAligned && hasDefaultOutline(s.source.style())) {
-                // style default / say_dialogue: outlines=[(2, "#000000aa", 0, 0)] (agreement text included)
                 b.textOutlinedWithFont(s.source.font(), lines[i], st.x(lineX), st.y(lineY), size * st.scale(),
                         s.source.textColor(), 0xAA000000, s.source.bold(), s.source.italic(), alpha,
                         2f * st.scale());
@@ -438,7 +390,6 @@ public final class DDLCCharacterRenderer {
         }
     }
 
-    /** console.rpy `style console_text_console: slow_cps 30` - one letter at a time with a "_" cursor. */
     static String typed(Sprite s, double clock) {
         String text = s.source.text();
         if (!"console_text_console".equalsIgnoreCase(s.source.style())) return text;
@@ -450,10 +401,9 @@ public final class DDLCCharacterRenderer {
     private static boolean hasDefaultOutline(String style) {
         if (style == null) return true;
         String n = style.toLowerCase(java.util.Locale.ROOT);
-        return n.equals("default") || n.equals("say_dialogue") || n.equals("normal");   // splash_text: outlines []
+        return n.equals("default") || n.equals("say_dialogue") || n.equals("normal");
     }
 
-    /** blood_particle emitter: droplets spawn at the sprite's (truecenter by default) position. */
     private void drawEmitter(RenderBackend b, Stage st, Sprite s, double clock) {
         Transform effective = s.transform.at(clock - s.atlStart);
         Transform.Placement p = effective.place(1, 1, st.vw(), st.vh(), false);

@@ -2,20 +2,16 @@ package dev.dokicraft.renderer.scene;
 
 import java.util.List;
 
-/** Что рисовать: файл ресурса, сплошной цвет, композиция слоёв, анимированные кадры или текст. */
 public record ImageSource(String path, boolean solid, int argb, List<Layer> layers, int w, int h,
                           String text, String font, float textSize, int textColor,
                           boolean bold, boolean italic, List<String> frames, double frameDuration,
                           float opacity, String style, List<Cue> cues, boolean cueLoop) {
     public record Layer(int x, int y, String path) {}
 
-    /** One step of an Image.atl timeline: show {@code image}, dissolve it in over {@code fade}, then hold. */
     public record Cue(ImageSource image, double hold, double fade) {}
 
-    /** What to draw at a given time: the active cue, the cue it is dissolving over, and the mix 0..1. */
     public record CueState(ImageSource current, ImageSource previous, float mix) {}
 
-    /** Canonical-compatible constructor (no cue timeline). */
     public ImageSource(String path, boolean solid, int argb, List<Layer> layers, int w, int h,
                        String text, String font, float textSize, int textColor,
                        boolean bold, boolean italic, List<String> frames, double frameDuration,
@@ -24,7 +20,6 @@ public record ImageSource(String path, boolean solid, int argb, List<Layer> laye
                 frames, frameDuration, opacity, style, null, false);
     }
 
-    /** Animated Image.atl: a timeline of dissolving, timed frames (e.g. Yuri's weekend stages). */
     public static ImageSource cues(List<Cue> cues, boolean loop) {
         ImageSource first = cues.get(0).image();
         return new ImageSource(first.path(), first.solid(), first.argb(), first.layers(), first.w(), first.h(),
@@ -33,7 +28,6 @@ public record ImageSource(String path, boolean solid, int argb, List<Layer> laye
 
     public boolean hasCues() { return cues != null && cues.size() > 1; }
 
-    /** Timeline position -> active/previous frame and dissolve mix. */
     public CueState cueAt(double elapsed) {
         if (!hasCues()) return new CueState(this, null, 1f);
         double total = 0;
@@ -55,13 +49,11 @@ public record ImageSource(String path, boolean solid, int argb, List<Layer> laye
         return new CueState(cues.get(cues.size() - 1).image(), null, 1f);
     }
 
-    /** Source-compatible constructor for the original file/solid/composite representation. */
     public ImageSource(String path, boolean solid, int argb, List<Layer> layers, int w, int h) {
         this(path, solid, argb, layers, w, h, null, null, 24f, 0xFFFFFFFF, false, false,
                 null, 0.0, 1f, null, null, false);
     }
 
-    /** Source-compatible constructor for fixed text displayables. */
     public ImageSource(String path, boolean solid, int argb, List<Layer> layers, int w, int h,
                        String text, String font, float textSize, int textColor,
                        boolean bold, boolean italic) {

@@ -1,5 +1,3 @@
-// Модули движка (renpy, resources, renderer, common) — обычные Java-библиотеки без зависимостей от Minecraft.
-// Только :fabric знает про Minecraft, поэтому будущий порт на NeoForge — это новый тонкий модуль рядом с :fabric.
 subprojects {
     if (name != 'fabric') {
         apply plugin: 'java-library'
@@ -8,7 +6,7 @@ subprojects {
         repositories { mavenCentral() }
         java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
         tasks.withType(JavaCompile).configureEach {
-            options.release = 21          // движок остаётся совместимым и с более старыми JVM для тестов
+            options.release = 21
             options.encoding = 'UTF-8'
         }
     }

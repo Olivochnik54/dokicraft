@@ -8,7 +8,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
-/** Полностью процедурные тестовые ресурсы (оригинальные): фоны, два персонажа, музыка и звук. Без AWT. */
 public final class SampleAssets {
     public static final String SCRIPT_PATH = "sample/script.rpy";
 
@@ -32,7 +31,6 @@ public final class SampleAssets {
         return provider().read(SCRIPT_PATH).map(b -> new String(b, StandardCharsets.UTF_8)).orElse("label start:\n    \"Sample script missing.\"\n    return\n");
     }
 
-    // ----------------------------------------------------------- холст
     private static final class C {
         final int w, h; final int[] px;
         C(int w, int h) { this.w = w; this.h = h; px = new int[w * h]; }
@@ -61,10 +59,10 @@ public final class SampleAssets {
         c.vgrad(0xFFFDEBD0, 0xFFF2C9A0, 0, 520);
         c.rect(0, 520, 1280, 720, 0xFFB98863);
         for (int i = 0; i < 1280; i += 160) c.rect(i, 520, i + 3, 720, 0xFF9C6E4D);
-        c.rect(120, 90, 520, 360, 0xFF7A5A3E); c.rect(132, 102, 508, 348, 0xFF9BD3F5);   // окно
+        c.rect(120, 90, 520, 360, 0xFF7A5A3E); c.rect(132, 102, 508, 348, 0xFF9BD3F5);
         c.ellipse(420, 200, 60, 38, 0xFFFFFFFF); c.ellipse(350, 220, 45, 28, 0xFFFFFFFF);
         c.rect(318, 102, 324, 348, 0xFF7A5A3E);
-        c.rect(780, 120, 1180, 330, 0xFF3F6B54); c.rect(780, 120, 1180, 128, 0xFFD2B48C); // доска
+        c.rect(780, 120, 1180, 330, 0xFF3F6B54); c.rect(780, 120, 1180, 128, 0xFFD2B48C);
         for (int i = 0; i < 4; i++) c.rect(160 + i * 280, 560, 360 + i * 280, 590, 0xFF8A5C3B);
         return c.png();
     }
@@ -83,12 +81,12 @@ public final class SampleAssets {
     private static byte[] character(int outfit, int skin, int hair, boolean eyesOpen, boolean smile) {
         C c = new C(360, 640);
         int dark = 0xFF3A2A3F;
-        c.ellipse(180, 190, 112, 118, hair);                               // волосы сзади
-        c.rect(130, 270, 230, 320, skin);                                  // шея
-        c.ellipse(180, 460, 130, 190, outfit);                             // тело
+        c.ellipse(180, 190, 112, 118, hair);
+        c.rect(130, 270, 230, 320, skin);
+        c.ellipse(180, 460, 130, 190, outfit);
         c.rect(50, 640 - 140, 310, 640, outfit);
-        c.ellipse(180, 205, 92, 100, skin);                                // лицо
-        c.ellipse(180, 120, 100, 62, hair); c.rect(88, 105, 272, 150, hair); // чёлка
+        c.ellipse(180, 205, 92, 100, skin);
+        c.ellipse(180, 120, 100, 62, hair); c.rect(88, 105, 272, 150, hair);
         for (int i = 0; i < 5; i++) c.ellipse(100 + i * 40, 150, 24, 30, hair);
         if (eyesOpen) { c.ellipse(138, 215, 13, 18, dark); c.ellipse(222, 215, 13, 18, dark); c.ellipse(142, 209, 5, 6, 0xFFFFFFFF); c.ellipse(226, 209, 5, 6, 0xFFFFFFFF); }
         else { c.arc(138, 205, 16, 20, 160, 4, dark); c.arc(222, 205, 16, 20, 160, 4, dark); c.ellipse(150, 245, 5, 9, 0xFF8FD0FF); }
@@ -97,7 +95,6 @@ public final class SampleAssets {
         return c.png();
     }
 
-    // ----------------------------------------------------------- звук
     private static short[] theme() {
         int rate = 22050; double[] notes = {261.63, 329.63, 392.00, 523.25, 392.00, 329.63, 293.66, 392.00};
         int per = rate / 2; short[] s = new short[per * notes.length];

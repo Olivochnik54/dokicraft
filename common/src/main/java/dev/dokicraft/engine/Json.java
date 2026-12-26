@@ -2,7 +2,6 @@ package dev.dokicraft.engine;
 
 import java.util.*;
 
-/** Компактный JSON (без внешних зависимостей, чтобы common не привязывался к Minecraft/Gson). */
 public final class Json {
     public static String write(Object o) { StringBuilder sb = new StringBuilder(); w(sb, o, 0, false); return sb.toString(); }
     public static String writePretty(Object o) { StringBuilder sb = new StringBuilder(); w(sb, o, 0, true); return sb.toString(); }
@@ -43,7 +42,6 @@ public final class Json {
         sb.append('"');
     }
 
-    // ---- разбор ----
     public static Object parse(String s) {
         Parser p = new Parser(s); Object v = p.value(); p.ws();
         if (p.i != s.length()) throw new IllegalArgumentException("Trailing data in JSON at " + p.i);

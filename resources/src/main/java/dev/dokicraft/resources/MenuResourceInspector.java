@@ -13,10 +13,6 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
-/**
- * Read-only анализатор ресурсов главного меню. Читает байты через ResourceProvider (включая RpaProvider),
- * но не извлекает игровые файлы на диск и не исполняет скомпилированный Ren'Py bytecode.
- */
 public final class MenuResourceInspector {
     private static final List<String> MENU_IMAGES = List.of(
             "gui/menu_bg.png", "gui/menu_bg_m.png", "gui/logo.png", "gui/menu_particle.png",
@@ -169,7 +165,6 @@ public final class MenuResourceInspector {
         double durationSeconds() { return sampleRate <= 0 || granule < 0 ? 0 : granule / (double) sampleRate; }
     }
 
-    /** Минимальный read-only анализ Ogg page header: подтверждает Vorbis rate и duration по последней granule position. */
     private static OggInfo oggInfo(byte[] bytes) {
         int rate = 0, channels = 0;
         long lastGranule = -1;
@@ -200,7 +195,6 @@ public final class MenuResourceInspector {
         return value;
     }
 
-    /** Извлекает только печатные ASCII строки и оставляет относящиеся к меню/анимации. */
     private static List<String> interestingStrings(byte[] bytes) {
         Set<String> result = new LinkedHashSet<>();
         StringBuilder run = new StringBuilder();
@@ -231,7 +225,6 @@ public final class MenuResourceInspector {
         run.setLength(0);
     }
 
-    /** Командная строка: MenuResourceInspector <папка установки или game/> [out.txt]. */
     public static void main(String[] args) throws IOException {
         if (args.length < 1) {
             System.err.println("usage: MenuResourceInspector <install dir or game dir> [out.txt]");

@@ -2,7 +2,6 @@ package dev.dokicraft.renpy;
 
 import java.util.*;
 
-/** Парсер выражений и простых операторов (Pratt/recursive descent). */
 public final class PyParser {
     private final TokStream ts;
     private PyParser(TokStream ts) { this.ts = ts; }
@@ -16,7 +15,6 @@ public final class PyParser {
         return e;
     }
 
-    /** Один простой оператор целиком (до конца строки). */
     public static PyStmt parseSimple(String src, String file, int line) {
         TokStream ts = new TokStream(Tok.tokenize(src, file, line), file, line);
         PyParser p = new PyParser(ts);
@@ -25,7 +23,6 @@ public final class PyParser {
         return s;
     }
 
-    /** Python-подмножество с отступами: классы, методы, функции, ветвления и циклы. */
     public static List<PyStmt> parseBlock(List<LineReader.Line> lines, String file) {
         List<PyStmt> out = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {
@@ -182,7 +179,6 @@ public final class PyParser {
         return result;
     }
 
-    /** Finds the first suite colon outside strings and brackets. */
     private static int topLevelColon(String text) {
         int depth = 0; char quote = 0;
         for (int i = 0; i < text.length(); i++) {
@@ -245,7 +241,6 @@ public final class PyParser {
         return parts;
     }
 
-    // ---- простые операторы ----
     private PyStmt simple() {
         Tok f = ts.peek();
         if (f.isName("pass")) { ts.next(); return new PyStmt.Pass(); }
@@ -278,7 +273,6 @@ public final class PyParser {
         return new PyStmt.ExprStmt(left);
     }
 
-    // ---- выражения ----
     private Expr exprList() {
         Expr first = expr();
         if (!ts.acceptOp(",")) return first;
@@ -381,8 +375,6 @@ public final class PyParser {
                         String k = ts.next().s; ts.next(); kw.put(k, expr());
                     } else {
                         Expr argument = expr();
-                        // Python permits an unparenthesized generator expression
-                        // as the sole positional argument to a call: sum(x for x in xs).
                         if (ts.peek().isName("for")) argument = comprehension(argument, true);
                         args.add(argument);
                     }
@@ -407,17 +399,12 @@ public final class PyParser {
         }
         return e;
     }
-    /** Parses the common one-clause Python comprehension form: expr for name in iterable [if condition]. */
     private Expr comprehension(Expr element, boolean generator) {
         if (!ts.acceptName("for")) throw ts.err("Expected 'for' in comprehension");
-        // DDLC's remaining comprehensions use a simple name as their target.
-        // Keep this deliberately narrow rather than mis-reading `in` as a comparison.
         Tok targetToken = ts.next();
         if (targetToken.t != Tok.T.NAME) throw ts.err("Expected a comprehension target name");
         Expr target = new Expr.Name(targetToken.s);
         if (!ts.acceptName("in")) throw ts.err("Expected 'in' in comprehension");
-        // Use the boolean-expression level so a trailing `if` belongs to the
-        // comprehension filter rather than being parsed as a conditional expression.
         Expr iterable = or();
         Expr condition = ts.acceptName("if") ? expr() : null;
         return new Expr.Comprehension(element, target, iterable, condition, generator);
@@ -429,7 +416,7 @@ public final class PyParser {
             case NUM: return new Expr.Lit(t.v);
             case STR: {
                 String s = (String) t.v;
-                while (ts.peek().t == Tok.T.STR) s += (String) ts.next().v; // "a" "b" склеиваются
+                while (ts.peek().t == Tok.T.STR) s += (String) ts.next().v;
                 return new Expr.Lit(s);
             }
             case NAME:

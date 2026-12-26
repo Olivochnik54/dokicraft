@@ -2,7 +2,6 @@ package dev.dokicraft.renpy;
 
 import java.util.*;
 
-/** Семантика значений Python (truthiness, str/repr, сравнение). */
 public final class Py {
     public static boolean truthy(Object o) {
         if (o == null) return false;
@@ -20,11 +19,6 @@ public final class Py {
         if (o == null) return "None";
         if (o instanceof String s) return s;
         if (o instanceof byte[] bytes) return "<" + bytes.length + " bytes>";
-        // Ren'Py/DDLC builds dynamic label names from persistent.playthrough.
-        // That value can be deserialized as an integral Double (for example 0.0),
-        // while the actual compiled labels use integer suffixes ("_1", not "_1.0").
-        // Keep repr() faithful to the float type, but normalize integral floats for
-        // str() so dynamic labels and string concatenation use the expected name.
         if (o instanceof Double d && Double.isFinite(d)
                 && d == Math.rint(d) && Math.abs(d) < 1e15) {
             return Long.toString(d.longValue());
@@ -85,9 +79,7 @@ public final class Py {
         throw new RenPyException("Cannot compare " + repr(a) + " and " + repr(b));
     }
 
-    /** Разбор цвета «#rgb», «#rgba», «#rrggbb», «#rrggbbaa» (порядок Ren'Py) в ARGB. */
     public static int parseColor(String s) {
-        // Ren'Py also accepts a bare "rrggbb" / 8-digit string (script-ch22.rpy: Solid("ff0000")).
         boolean bare = s != null && s.matches("[0-9a-fA-F]{6}([0-9a-fA-F]{2})?");
         if (s == null || !bare && !s.startsWith("#")) throw new RenPyException("Bad color: " + s);
         String h = bare ? s : s.substring(1);
@@ -102,7 +94,6 @@ public final class Py {
         } catch (NumberFormatException e) { throw new RenPyException("Bad color: " + s); }
     }
 
-    /** DokiCraft theme files keep their own «#aarrggbb» order. */
     public static int parseThemeColor(String s) {
         if (s != null && s.startsWith("#") && s.length() == 9) s = "#" + s.substring(3) + s.substring(1, 3);
         return parseColor(s);

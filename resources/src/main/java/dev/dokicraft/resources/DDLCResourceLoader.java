@@ -5,12 +5,6 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.stream.Stream;
 
-/**
- * Подключение ЛОКАЛЬНОЙ копии игры пользователя. Моду не нужны и не передаются оригинальные файлы:
- * архивы читаются прямо из установленной игры на компьютере игрока, в JAR ничего не вшито.
- *
- * Порядок приоритета: пользовательский пакет (packDir) → loose-файлы game/ → *.rpa из game/ → резервный провайдер.
- */
 public final class DDLCResourceLoader {
     public record Result(CompositeProvider provider, List<String> notes, boolean ddlcFound,
                          Path gameDir, boolean validRpaFound) {
@@ -22,7 +16,6 @@ public final class DDLCResourceLoader {
         }
     }
 
-    /** Типичные места установки (Steam / ручная распаковка). Пользователь может указать путь в config/dokicraft.json. */
     public static List<Path> candidateInstallDirs() {
         List<Path> c = new ArrayList<>();
         String home = System.getProperty("user.home", ".");
@@ -40,13 +33,11 @@ public final class DDLCResourceLoader {
         return c;
     }
 
-    /** Находит каталог game/ внутри папки установки (или принимает сам game/). */
     public static Optional<Path> findGameDir(Path installOrGame) {
         if (installOrGame == null || !Files.isDirectory(installOrGame)) return Optional.empty();
         Path game = installOrGame.getFileName() != null && installOrGame.getFileName().toString().equalsIgnoreCase("game")
                 ? installOrGame : installOrGame.resolve("game");
         if (Files.isDirectory(game) && hasContent(game)) return Optional.of(game);
-        // macOS: DDLC-mac.app/Contents/Resources/autorun/game
         try (Stream<Path> s = Files.walk(installOrGame, 6)) {
             return s.filter(p -> Files.isDirectory(p) && p.getFileName().toString().equalsIgnoreCase("game") && hasContent(p)).findFirst();
         } catch (IOException e) { return Optional.empty(); }
@@ -85,8 +76,6 @@ public final class DDLCResourceLoader {
                 try (Stream<Path> s = Files.list(g)) {
                     rpas = s.filter(p -> p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".rpa")).sorted().toList();
                 }
-                // Translation / mod archives (rus.rpa, mod.rpa, zzz_patch.rpa ...) must override the stock DDLC archives
-                // path-for-path, so they are mounted first, the alphabetically last one winning, like a patch stack.
                 List<Path> stock = new ArrayList<>(), extra = new ArrayList<>();
                 for (Path rpa : rpas) (isStockArchive(rpa) ? stock : extra).add(rpa);
                 java.util.Collections.reverse(extra);
@@ -99,7 +88,7 @@ public final class DDLCResourceLoader {
                         int entryCount = rp.list().size();
                         if (entryCount > 0) {
                             comp.add(rp);
-                            if (isStockArchive(rpa)) validRpaFound = true;   // a lone translation archive is not DDLC
+                            if (isStockArchive(rpa)) validRpaFound = true;
                             notes.add("Архив: " + rpa.getFileName() + " (" + entryCount + " файлов)");
                         } else notes.add("Архив пропущен " + rpa.getFileName() + ": индекс пуст");
                     } catch (IOException | RuntimeException e) {
@@ -117,19 +106,11 @@ public final class DDLCResourceLoader {
         return new Result(comp, notes, found, game.orElse(null), validRpaFound);
     }
 
-    /** The four archives shipped with DDLC 1.1.1; anything else in game/ is treated as a mod or translation. */
     static boolean isStockArchive(Path rpa) {
         String name = rpa.getFileName().toString().toLowerCase(Locale.ROOT);
         return name.equals("audio.rpa") || name.equals("fonts.rpa") || name.equals("images.rpa") || name.equals("scripts.rpa");
     }
 
-    /**
-     * Auto-registers local image displayables from both images/ and gui/. The
-     * generated aliases retain their folder context (bg room, cg y_cg2_bg1,
-     * yuri oneeye2, poemgame y_sticker_1) as well as a low-priority basename
-     * alias. Explicit image declarations are added later and take precedence.
-     * No image bytes are copied: values always point back to the user's provider.
-     */
     public static Map<List<String>, String> autoImages(ResourceProvider p) {
         Map<List<String>, String> out = new LinkedHashMap<>();
         if (p == null) return out;
@@ -137,8 +118,6 @@ public final class DDLCResourceLoader {
         paths.sort(String::compareToIgnoreCase);
         for (String rawPath : paths) {
             String path = ResourcePaths.normalize(rawPath);
-            // The archive also contains a small number of root-level images (for
-            // example the deliberately corrupted poem title). Index those too.
             if (!ResourcePaths.isImage(path)) continue;
             int dot = path.lastIndexOf('.');
             if (dot <= path.lastIndexOf('/')) continue;
@@ -151,8 +130,6 @@ public final class DDLCResourceLoader {
             String base = segments[segments.length - 1];
             LinkedHashSet<List<String>> aliases = new LinkedHashSet<>();
 
-            // Folder-aware name: images/bg/club.png -> "bg club"; GUI files
-            // also keep an explicit gui namespace (gui/frame.png -> "gui frame").
             if (segments.length >= 2) addAlias(aliases, segments[0], base);
             if (path.startsWith("gui/")) {
                 List<String> guiName = new ArrayList<>();
@@ -163,19 +140,15 @@ public final class DDLCResourceLoader {
                 }
                 aliases.add(List.copyOf(guiName));
             }
-            // Full logical namespace for deeper CG/GUI folders.
             if (segments.length > 2) {
                 List<String> full = new ArrayList<>();
                 for (int i = 0; i < segments.length - 1; i++) full.add(cleanWord(segments[i]));
                 full.addAll(words(base));
                 if (!full.isEmpty()) aliases.add(List.copyOf(full));
             }
-            // Preserve the basename spelling used by the original definitions.rpy.
             List<String> basename = words(base);
             if (!basename.isEmpty()) aliases.add(List.copyOf(basename));
 
-            // Character and common CG aliases need the parent folder to avoid
-            // collisions between similarly named features belonging to different girls.
             if (segments.length >= 2) {
                 String parent = cleanWord(segments[segments.length - 2]);
                 List<String> local = new ArrayList<>();
@@ -183,7 +156,6 @@ public final class DDLCResourceLoader {
                 local.addAll(words(base));
                 if (!local.isEmpty()) aliases.add(List.copyOf(local));
             }
-            // The path alias allows image declarations written as a resource path.
             aliases.add(List.of(withoutExtension));
 
             for (List<String> alias : aliases) if (!alias.isEmpty()) out.putIfAbsent(alias, path);

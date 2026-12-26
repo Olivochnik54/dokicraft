@@ -8,7 +8,6 @@ import dev.dokicraft.renderer.scene.Transform;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Отрисовка фонов (включая «призраков» уходящих фонов при переходах). */
 public final class DDLCBackgroundRenderer {
     public void render(RenderBackend b, Stage st, SceneState scene) {
         Draw.rect(b, st, 0, 0, st.vw(), st.vh(), Theme.BLACK);
@@ -20,7 +19,6 @@ public final class DDLCBackgroundRenderer {
         for (Sprite s : list) draw(b, st, s, scene.clock);
     }
 
-    /** `show black zorder 4` / `show white zorder 4`: a solid fill raised above the characters. */
     private static boolean isCover(Sprite s) { return s.background && !s.front && s.zorder >= 4 && s.source.solid(); }
 
     public void renderCovers(RenderBackend b, Stage st, SceneState scene) {
@@ -31,7 +29,6 @@ public final class DDLCBackgroundRenderer {
         for (Sprite s : list) draw(b, st, s, scene.clock);
     }
 
-    /** The `front` layer, above every screen. */
     public void renderFront(RenderBackend b, Stage st, SceneState scene, DDLCCharacterRenderer characters) {
         List<Sprite> list = new ArrayList<>();
         for (Sprite s : scene.ghosts()) if (s.front) list.add(s);
@@ -46,7 +43,6 @@ public final class DDLCBackgroundRenderer {
         }
     }
 
-    /** Draws the animated noise after characters and text, as the final scene layer. */
     public void renderNoiseOverlays(RenderBackend b, Stage st, SceneState scene) {
         List<Sprite> list = new ArrayList<>();
         for (Sprite s : scene.sprites()) if (isNoise(s) && !s.front) list.add(s);
@@ -63,7 +59,6 @@ public final class DDLCBackgroundRenderer {
                 || file != null && (file.endsWith("monika_bg_highlight.png") || file.endsWith("monika_room_highlight.png"));
     }
 
-    /** The cosmos highlight is drawn directly over monika_bg, whichever of the two was shown first. */
     private static void liftHighlight(java.util.List<Sprite> list) {
         Sprite highlight = null;
         for (Sprite s : list) if (s.tag.equals("monika_bg_highlight")) highlight = s;
@@ -76,7 +71,6 @@ public final class DDLCBackgroundRenderer {
 
     private void draw(RenderBackend b, Stage st, Sprite s, double clock) { draw(b, st, s, clock, 1f); }
 
-    /** Image.atl timeline: draw the previous frame, then the current one dissolving over it. */
     private void drawCues(RenderBackend b, Stage st, Sprite s, double clock, float extraAlpha) {
         ImageSource.CueState state = s.source.cueAt(clock - s.cueStart);
         if (state.previous() != null) draw(b, st, cueView(s, state.previous()), clock, extraAlpha);
@@ -98,7 +92,6 @@ public final class DDLCBackgroundRenderer {
         if (a <= 0f) return;
         float opacity = a * s.source.opacity() * screenPlacement.alpha() * extraAlpha;
         String file = s.source.path();
-        // Phase from the scene clock: re-showing the image must not restart the 25 s wait.
         if (isHighlight(s, file)) opacity *= (float) dev.dokicraft.renpy.AtlFunctions.monikaAlpha(clock);
         if (opacity <= 0f) return;
         if ("console_bg".equalsIgnoreCase(s.tag)) {
@@ -106,14 +99,11 @@ public final class DDLCBackgroundRenderer {
             return;
         }
         if (s.source.solid()) {
-            // No additive blend for flat fills: `additive k` is approximated by a translucent tint.
             float additive = screenPlacement.additive();
             float tint = additive > 0f ? Math.max(0.35f, 1f - additive) : 1f;
             Draw.rect(b, st, 0, 0, st.vw(), st.vh(), Draw.withAlpha(s.source.argb(), tint * opacity * ((s.source.argb() >>> 24) / 255f)));
             return;
         }
-        // Animated scene overlays retain the full-canvas default but honor ATL alpha,
-        // rotation, tiling and additive properties like an ordinary displayable.
         if (s.source.animatedFrames()) {
             String frame = s.source.frameAt(clock - s.atlStart);
             b.imageTransformed(frame, st.x(screenPlacement.x()), st.y(screenPlacement.y()),
@@ -122,7 +112,6 @@ public final class DDLCBackgroundRenderer {
                     screenPlacement.yTiles(), screenPlacement.additive());
             return;
         }
-        // The early-ending CG is a portrait/tall composition, not a 16:9 background.
         if (isEarlyEndingCg(s) && s.source.path() != null) {
             int[] size = b.imageSize(s.source.path());
             if (size != null && size.length >= 2 && size[1] > 0) {
@@ -132,7 +121,6 @@ public final class DDLCBackgroundRenderer {
             }
             return;
         }
-        // Act 1 ending and glitch_color layers: native image size under the exact ATL, not a stretched canvas.
         if (isNativeSizeLayer(s)) {
             String frame = s.source.animatedFrames() ? s.source.frameAt(clock - s.atlStart) : s.source.path();
             int[] size = frame == null ? null : b.imageSize(frame);
@@ -142,14 +130,10 @@ public final class DDLCBackgroundRenderer {
                     Math.min(opacity, 1f), p.rotation(), p.xTiles(), p.yTiles(), p.additive());
             return;
         }
-        // Step 12.86: the seated Monika / room layers never move. Whatever ATL the script attaches
-        // (a scroll meant for the starfield), they stay at x = 0, y = 0 of the canvas.
         if (!s.source.composite() && isRoomLayer(s.source.path())) {
             b.image(s.source.path(), st.x(0f), st.y(0f), st.vw() * st.scale(), st.vh() * st.scale(), opacity);
             return;
         }
-        // Generic backgrounds fill the 1280x720 canvas, but their ATL properties
-        // now modify that canvas instead of being silently discarded.
         float x = st.x(screenPlacement.x()), y = st.y(screenPlacement.y());
         float width = screenPlacement.w() * st.scale(), height = screenPlacement.h() * st.scale();
         if (drawScrollingSpace(b, st, s, screenPlacement, effective, x, y, width, height, opacity, clock)) return;
@@ -166,16 +150,9 @@ public final class DDLCBackgroundRenderer {
         }
     }
 
-    /** Space drift speed in virtual pixels per second (leftwards). */
     private static final float SPACE_SCROLL_SPEED = 45f;
-    /** Escape hatch: -Ddokicraft.scrollMonikaBg=true scrolls monika_bg(.png/_glitch) like Step 12.86 did. */
     private static final boolean LEGACY_SCROLL_BG = Boolean.getBoolean("dokicraft.scrollMonikaBg");
 
-    /**
-     * script-ch30.rpy: mask_2 loops xoffset 1280 -> 0 over 1200 s, mask_3 over 180 s (xtile 3). These two
-     * starfield strips are the ONLY scrolling layers; monika_bg / monika_bg_glitch / monika_room /
-     * room.png / highlights carry the seated Monika and the window frames and never move.
-     */
     static float scrollSpeed(String path) {
         if (path == null) return 0f;
         String n = path.toLowerCase(java.util.Locale.ROOT).replace('\\', '/');
@@ -193,7 +170,6 @@ public final class DDLCBackgroundRenderer {
         return scrollSpeed(path) > 0f;
     }
 
-    /** The fixed room layers: room.png, monika_room.png and monika_room_highlight.png (never scrolled). */
     static boolean isRoomLayer(String path) {
         if (path == null) return false;
         String n = path.toLowerCase(java.util.Locale.ROOT).replace('\\', '/');
@@ -204,13 +180,6 @@ public final class DDLCBackgroundRenderer {
                 || n.equals("monika_bg_highlight.png"))));
     }
 
-    /**
-     * Acts 3 and 4: only the starfield layer (monika_bg / monika_bg_glitch) drifts, forever, behind
-     * the windows. The room layers (monika_room, highlights, the seated Monika) are always composited
-     * at the sprite's STATIC placement, so a script ATL that moves "the composite" can no longer drag a
-     * duplicate of the room across the window panes. If the script's ATL moves the sprite, that motion is
-     * applied to the starfield alone (wrapped seamlessly); otherwise the engine supplies the drift.
-     */
     private boolean drawScrollingSpace(RenderBackend b, Stage st, Sprite s, Transform.Placement placement,
                                        Transform effective, float x, float y, float width, float height,
                                        float opacity, double clock) {
@@ -247,8 +216,6 @@ public final class DDLCBackgroundRenderer {
         }
 
         if (!rest.isEmpty()) {
-            // Room layers (room.png + monika_room.png + monika_room_highlight.png, masks) ignore the sprite's
-            // placement and ATL motion entirely: strictly x = 0, y = 0 over the whole 1280x720 canvas.
             float rx = st.x(0f), ry = st.y(0f);
             float rw = st.vw() * st.scale(), rh = st.vh() * st.scale();
             int cw = Math.max(1, s.source.w()), ch = Math.max(1, s.source.h());

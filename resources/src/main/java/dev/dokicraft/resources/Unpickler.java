@@ -3,11 +3,6 @@ package dev.dokicraft.resources;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
-/**
- * Минимальный десериализатор pickle (протоколы 0–4, только то, что нужно для индекса RPA:
- * словарь «имя файла → список кортежей (смещение, длина[, префикс])»). Никакого исполнения кода:
- * неизвестные опкоды и GLOBAL, кроме _codecs.encode, приводят к ошибке.
- */
 final class Unpickler {
     private static final Object MARK = new Object();
     private final byte[] b; private int p;
@@ -21,9 +16,9 @@ final class Unpickler {
         while (true) {
             int op = b[p++] & 0xFF;
             switch (op) {
-                case 0x80 -> p++;                                      // PROTO
-                case 0x95 -> p += 8;                                   // FRAME
-                case '.' -> { return pop(); }                          // STOP
+                case 0x80 -> p++;
+                case 0x95 -> p += 8;
+                case '.' -> { return pop(); }
                 case '}' -> push(new LinkedHashMap<Object, Object>());
                 case ']' -> push(new ArrayList<Object>());
                 case ')' -> push(List.of());
@@ -64,7 +59,7 @@ final class Unpickler {
                 case 'R' -> {
                     Object args = pop(), fn = pop();
                     List<?> a = (List<?>) args;
-                    if ("_codecs.encode".equals(fn)) push(((String) a.get(0)).getBytes(StandardCharsets.ISO_8859_1)); // bytes как latin-1
+                    if ("_codecs.encode".equals(fn)) push(((String) a.get(0)).getBytes(StandardCharsets.ISO_8859_1));
                     else if ("bytes".equals(fn)) push(a.isEmpty() ? new byte[0] : a.get(0) instanceof byte[] bb ? bb : ((String) a.get(0)).getBytes(StandardCharsets.ISO_8859_1));
                     else throw new IllegalStateException("pickle: reduce not allowed");
                 }
@@ -74,7 +69,6 @@ final class Unpickler {
         }
     }
 
-    /** Белый список: только то, что реально встречается в индексах RPA. */
     private static String global(String mod, String name) {
         if (mod.equals("_codecs") && name.equals("encode")) return "_codecs.encode";
         if ((mod.equals("__builtin__") || mod.equals("builtins")) && name.equals("bytes")) return "bytes";

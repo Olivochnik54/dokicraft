@@ -9,7 +9,6 @@ import dev.dokicraft.resources.PngWriter;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Step 12.93: face close-up, Act 1 ending layers, Act 2 eye layers, show layer, gui.rpy syntax, Cyrillic text. */
 public final class Step1293SelfTest {
     private static int passed, failed;
     private static void check(boolean ok, String what) {

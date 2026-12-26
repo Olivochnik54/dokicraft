@@ -17,10 +17,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Consumer;
 
-/**
- * Собственные источники OpenAL (в контексте, который уже создал Minecraft) + декодер STB Vorbis из LWJGL.
- * Поддерживаются OGG Vorbis и WAV (PCM16). MP3/Opus не поддерживаются и пропускаются с предупреждением.
- */
 final class OpenAlAudioBackend implements AudioBackend {
     private record Voice(int source, int buffer) {}
     private final Map<String, Voice> voices = new HashMap<>();
@@ -47,7 +43,6 @@ final class OpenAlAudioBackend implements AudioBackend {
             int rate;
 
             if (ext.equals("ogg")) {
-                // Input buffer belongs to LWJGL's allocator and must be released with MemoryUtil.memFree.
                 ByteBuffer encoded = MemoryUtil.memAlloc(data.length);
                 try (MemoryStack st = MemoryStack.stackPush()) {
                     encoded.put(data).flip();
@@ -56,8 +51,6 @@ final class OpenAlAudioBackend implements AudioBackend {
                     pcm = STBVorbis.stb_vorbis_decode_memory(encoded, ch, sr);
                     if (pcm == null) throw new IOException("Vorbis decode failed");
 
-                    // stb_vorbis_decode_memory returns a malloc()'ed C buffer, not a MemoryUtil allocation.
-                    // Freeing it with MemoryUtil.memFree can corrupt the native allocator heap (jemalloc.dll).
                     pcmOwnedByStb = true;
                     format = ch.get(0) == 1 ? AL10.AL_FORMAT_MONO16 : AL10.AL_FORMAT_STEREO16;
                     rate = sr.get(0);
@@ -82,13 +75,10 @@ final class OpenAlAudioBackend implements AudioBackend {
             source = AL10.alGenSources();
             AL10.alSourcei(source, AL10.AL_BUFFER, buffer);
             AL10.alSourcei(source, AL10.AL_LOOPING, loop ? AL10.AL_TRUE : AL10.AL_FALSE);
-            AL10.alSourcei(source, AL10.AL_SOURCE_RELATIVE, AL10.AL_TRUE); // без 3D-затухания
+            AL10.alSourcei(source, AL10.AL_SOURCE_RELATIVE, AL10.AL_TRUE);
             AL10.alSource3f(source, AL10.AL_POSITION, 0f, 0f, 0f);
             AL10.alSourcef(source, AL10.AL_GAIN, gain);
             AL10.alSourcePlay(source);
-            // Seeking immediately after starting is supported by OpenAL for a
-            // playing source and avoids implementations rejecting an offset on
-            // an AL_INITIAL source.
             if (startAtSeconds > 0.0 && Double.isFinite(startAtSeconds))
                 AL10.alSourcef(source, AL11.AL_SEC_OFFSET, (float) Math.max(0.0, startAtSeconds));
 
@@ -102,14 +92,12 @@ final class OpenAlAudioBackend implements AudioBackend {
         } catch (IOException | RuntimeException e) {
             warn.accept("Audio failed (" + channel + "): " + e.getMessage());
         } finally {
-            // Each decoded PCM buffer must be released by the allocator that created it.
             if (pcmOwnedByStb) {
                 LibCStdlib.free(pcm);
             } else if (pcmOwnedByMemoryUtil) {
                 MemoryUtil.memFree(pcm);
             }
 
-            // Avoid leaking partially-created OpenAL objects if setup failed.
             if (!installed) {
                 if (source != 0) AL10.alDeleteSources(source);
                 if (buffer != 0) AL10.alDeleteBuffers(buffer);

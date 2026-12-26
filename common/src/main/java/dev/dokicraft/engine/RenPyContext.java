@@ -10,11 +10,6 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-/**
- * Mutable Ren'Py execution-context facade used by splash.rpy and later chapters.
- * Known fields are live views over the current session; unknown attributes are
- * retained in a per-context map so Python code may attach context-local metadata.
- */
 public final class RenPyContext implements PyObject {
     private boolean rollback = true;
     private boolean forceCheckpoint;
@@ -72,8 +67,6 @@ public final class RenPyContext implements PyObject {
                 return popCall.get();
             };
             case "clear_retain" -> (PyCallable) (args, kwargs) -> {
-                // The runtime has no retained-screen layer yet; accept Ren'Py's layer/prefix
-                // arguments and clear the corresponding compatibility state as a safe no-op.
                 clearRetain.run();
                 return null;
             };

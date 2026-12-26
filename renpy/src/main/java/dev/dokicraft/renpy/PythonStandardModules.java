@@ -7,18 +7,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
-/**
- * Process-lifetime Python standard-module subset used by DDLC's compiled scripts.
- * These modules are installed as store globals as well as sys.modules entries so
- * script code can use random.randint/math/os/time without an explicit import.
- */
 final class PythonStandardModules {
     private PythonStandardModules() {}
 
-    /** Safe fallback alphabet used when a compiled DDLC Python block did not define it. */
     public static final String DEFAULT_NONUNICODE = "░▒▓█▙▚▞▛▜▝▗▖▘■□▪▫◆◇※۞";
 
-    /** Python choice() accepts strings as sequences of Unicode code points, not only Lists. */
     static Object safeChoice(Random rng, Object sequence, RenPyVariables variables, String apiName) {
         if (sequence instanceof CharSequence chars) {
             int[] points = chars.toString().codePoints().toArray();
@@ -129,11 +122,9 @@ final class PythonStandardModules {
             return result;
         });
 
-        // Act 3 / splash recording-software check. No process is ever spawned: the list is always empty.
         NamespaceObj subprocess = variables.registerInitModule("subprocess");
         put(subprocess, "check_output", (a, k) -> "");
         put(subprocess, "call", (a, k) -> 0L);
-        // Script assignments shadow this; it only covers paths that skip `label splashscreen` (autoload, new game).
         variables.registerValue("process_list", new ArrayList<>());
 
         NamespaceObj os = variables.registerInitModule("os");
@@ -179,10 +170,6 @@ final class PythonStandardModules {
         sys.map.put("maxsize", Long.MAX_VALUE);
         sys.map.put("modules", variables.systemModuleMap());
 
-        // DDLC's Act 2 startup builds glitch names from a Unicode alphabet. Keep
-        // safe process-wide defaults available even when the source Python block
-        // is not imported by the limited .rpyc compatibility layer. Script values
-        // still win because registerInitValue only fills an absent store slot.
         variables.registerInitValue("nonunicode", DEFAULT_NONUNICODE);
         variables.registerInitValue("glitchtext", (PyCallable) (args, kwargs) -> {
             Object[] values = bind("glitchtext", args, kwargs, new String[]{"length"}, 1);

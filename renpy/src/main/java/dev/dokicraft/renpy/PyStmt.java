@@ -2,7 +2,6 @@ package dev.dokicraft.renpy;
 
 import java.util.List;
 
-/** Простые операторы Python для $-строк и python:-блоков. */
 public sealed interface PyStmt {
     record Assign(Expr target, Expr value) implements PyStmt {}
     record AugAssign(Expr target, String op, Expr value) implements PyStmt {}

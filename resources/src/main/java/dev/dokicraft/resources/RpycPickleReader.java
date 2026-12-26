@@ -9,11 +9,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Safe, inert reader for the protocol-2 pickle subset observed in DDLC RPC2 files.
- * GLOBAL references remain symbolic names. NEWOBJ creates only {@link PyObject};
- * REDUCE and all code-execution related opcodes are rejected.
- */
 public final class RpycPickleReader {
     private static final int MAX_STREAM_BYTES = 256 * 1024 * 1024;
     private static final int MAX_OPCODES = 5_000_000;
@@ -23,7 +18,6 @@ public final class RpycPickleReader {
 
     private RpycPickleReader() {}
 
-    /** Python-2 byte string, kept distinct from a Unicode string. */
     public static final class ByteString {
         private final byte[] bytes;
         public ByteString(byte[] bytes) { this.bytes = bytes.clone(); }
@@ -34,12 +28,10 @@ public final class RpycPickleReader {
         @Override public String toString() { return "ByteString(" + bytes.length + " bytes)"; }
     }
 
-    /** Immutable tuple wrapper (tuple contents may point to inert mutable objects). */
     public record Tuple(List<Object> values) {
         public Tuple { values = Collections.unmodifiableList(new ArrayList<>(values)); }
     }
 
-    /** A symbolic Python class instance. No Java or Python constructor is ever called. */
     public static final class PyObject {
         private final String className;
         private final List<Object> constructorArgs;
@@ -53,11 +45,9 @@ public final class RpycPickleReader {
         public List<Object> constructorArgs() { return constructorArgs; }
         public Object state() { return state; }
 
-        /** Reads an attribute from the dictionary portion of BUILD state. */
         public Object field(String name) {
             if (state instanceof Map<?, ?> map) return lookup(map, name);
             if (state instanceof Tuple tuple) {
-                // Ren'Py's common __getstate__ form is (slot_state, dict_state).
                 for (int i = tuple.values().size() - 1; i >= 0; i--) {
                     Object part = tuple.values().get(i);
                     if (part instanceof Map<?, ?> map) {
@@ -96,14 +86,12 @@ public final class RpycPickleReader {
 
     public record ScriptData(Map<?, ?> metadata, List<?> statements) {}
 
-    /** Decode one complete protocol-2 pickle stream into inert Java values. */
     public static Object read(byte[] bytes) throws IOException {
         if (bytes == null || bytes.length == 0) throw new IOException("Empty pickle stream");
         if (bytes.length > MAX_STREAM_BYTES) throw new IOException("Pickle stream exceeds size limit");
         return new Decoder(bytes).decode();
     }
 
-    /** Validate and expose the standard Ren'Py (metadata, statements) root tuple. */
     public static ScriptData readScript(byte[] bytes) throws IOException {
         Object root = read(bytes);
         if (!(root instanceof Tuple tuple) || tuple.values().size() != 2)

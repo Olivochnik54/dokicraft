@@ -1,6 +1,3 @@
-// без внешних зависимостей
-
-// Synthetic-only protocol/container tests; no DDLC installation required.
 tasks.register('rpycSelfTest', JavaExec) {
     group = 'verification'
     description = 'Tests RPC2 and inert pickle decoding with synthetic fixtures'

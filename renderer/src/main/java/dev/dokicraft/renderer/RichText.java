@@ -3,9 +3,7 @@ package dev.dokicraft.renderer;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Разбор текстовых тегов Ren'Py: bold/italic/color/font/edited и ожиданий. */
 public final class RichText {
-    /** style edited: font="gui/font/PTM55F.ttf", kerning=8, outlines=[(10, "#000", 0, 0)]. */
     public static final String EDITED_FONT = "gui/font/PTM55F.ttf";
     public record Run(String text, boolean bold, boolean italic, int color, int start,
                       String font, boolean edited) {
@@ -13,7 +11,7 @@ public final class RichText {
             this(text, bold, italic, color, start, null, false);
         }
     }
-    public record Wait(int atChar, double seconds) {}     // seconds < 0 — ждать клик
+    public record Wait(int atChar, double seconds) {}
     public record Parsed(List<Run> runs, List<Wait> waits, boolean noWait, int total) {}
 
     public static Parsed parse(String raw) {
@@ -38,9 +36,6 @@ public final class RichText {
                 String tag = raw.substring(i + 1, end).trim();
                 i = end;
                 String name = tag, value = null;
-                // Ren'Py's custom text style syntax is `{=edited}...{/=}`. It is
-                // distinct from ordinary `{name=value}` tags and must be parsed
-                // before splitting on '='.
                 if (tag.startsWith("/=")) {
                     name = "/=";
                     value = tag.length() > 2 ? tag.substring(2).trim() : null;
@@ -96,7 +91,7 @@ public final class RichText {
                     case "w" -> waits.add(new Wait(count, value == null ? -1 : parseD(value)));
                     case "p" -> { current.append('\n'); count++; waits.add(new Wait(count, value == null ? -1 : parseD(value))); }
                     case "nw" -> noWait = true;
-                    default -> { /* unknown Ren'Py text tags are intentionally non-fatal */ }
+                    default -> { }
                 }
                 previousBold = bold || edited;
                 previousItalic = italic;

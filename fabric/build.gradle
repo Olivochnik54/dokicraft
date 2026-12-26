@@ -33,7 +33,6 @@ processResources {
     filesMatching('fabric.mod.json') { expand 'version': project.version }
 }
 
-// Классы движка вшиваются в JAR мода (никаких игровых ресурсов в них нет — только код и тестовый сценарий).
 jar {
     from { [':renpy', ':resources', ':renderer', ':common'].collect { project(it).sourceSets.main.output } }
 }

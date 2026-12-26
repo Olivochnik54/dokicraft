@@ -14,10 +14,6 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * screens.rpy `screen confirm` / `screen dialog`: gui/overlay/confirm.png, a gui/frame.png Frame (borders and padding
- * 40) sized to its content, a black Aller prompt, and Riffic buttons with a pink outline (vbox spacing 30, hbox 100).
- */
 final class ModalDialog {
     record Rect(float x, float y, float w, float h) {
         boolean contains(float px, float py) { return px >= x && px <= x + w && py >= y && py <= y + h; }
@@ -74,9 +70,8 @@ final class ModalDialog {
         String frame = bakeFrame(resources, derived, Math.round(f.w()), Math.round(f.h()));
         if (frame == null || !b.image(frame, st.x(f.x()), st.y(f.y()), f.w() * st.scale(), f.h() * st.scale(), 1f))
             Draw.box(b, st, f.x(), f.y(), f.w(), f.h(), 0xFFFFE6F4, 0xFFBB5599, 4f);
-        b.nextLayer();   // the prompt must never be batched underneath the frame
+        b.nextLayer();
         float y = f.y() + BORDER;
-        // Same draw call as the buttons (which are known to render); Riffic if Aller cannot be loaded.
         String font = Draw.widthWithFont(b, st, PROMPT_FONT, "Aa", SIZE, false, false) > 0f ? PROMPT_FONT : BUTTON_FONT;
         for (String line : layout.lines()) {
             float x = (st.vw() - width(b, st, font, line)) / 2f;
@@ -91,7 +86,6 @@ final class ModalDialog {
         }
     }
 
-    /** Ren'Py Frame(): corners keep their size, edges and centre stretch. Baked once per size. */
     static String bakeFrame(ResourceProvider resources, MemoryProvider derived, int w, int h) {
         String key = "derived/frame/" + w + "x" + h + ".png";
         if (derived.exists(key)) return key;

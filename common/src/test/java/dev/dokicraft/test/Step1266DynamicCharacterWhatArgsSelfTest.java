@@ -7,7 +7,6 @@ import dev.dokicraft.renpy.RenPyVariables;
 import java.util.List;
 import java.util.Map;
 
-/** Regression coverage for Ren'Py ADVCharacter argument maps exposed on DynamicCharacter. */
 public final class Step1266DynamicCharacterWhatArgsSelfTest {
     private static int passed;
 

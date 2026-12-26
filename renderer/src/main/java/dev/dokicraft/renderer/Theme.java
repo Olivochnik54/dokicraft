@@ -1,6 +1,5 @@
 package dev.dokicraft.renderer;
 
-/** Оригинальная пастельная палитра в духе «школьной» визуальной новеллы (никаких чужих ассетов). */
 public final class Theme {
     public static final int BG_TOP = 0xFFFFF0F7, BG_BOTTOM = 0xFFFFB9DA;
     public static final int PINK = 0xFFFF86C0, PINK_DARK = 0xFFC2457F, PINK_LIGHT = 0xFFFFD6EA;

@@ -5,7 +5,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** A small Python class object used by init-python class declarations. */
 public final class PyClass implements PyObject, PyCallable {
     private final String name;
     private final List<PyClass> bases;
@@ -66,7 +65,6 @@ public final class PyClass implements PyObject, PyCallable {
     enum Missing { INSTANCE }
 }
 
-/** Runtime object created by calling a PyClass. */
 final class PyInstance implements PyObject {
     private final PyClass type;
     private final Map<String, Object> attributes = new LinkedHashMap<>();
@@ -88,7 +86,6 @@ final class PyInstance implements PyObject {
     @Override public String toString() { return "<" + type.name() + " instance>"; }
 }
 
-/** Result of super(CurrentClass, self), resolving methods from the next base class. */
 final class PySuper implements PyObject {
     private final PyClass owner;
     private final PyInstance instance;

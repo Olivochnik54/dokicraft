@@ -12,7 +12,6 @@ import java.lang.reflect.*;
 import java.nio.file.*;
 import java.util.*;
 
-/** Step 12.89: credits, console cursor, call screen, confirms, name input, rigged menu, splash, eye roll. */
 public final class Step1289SelfTest {
     private static int passed, failed;
     private static void check(boolean ok, String name) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + name); } }

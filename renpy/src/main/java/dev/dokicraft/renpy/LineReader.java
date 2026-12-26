@@ -3,7 +3,6 @@ package dev.dokicraft.renpy;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Разбор текста .rpy на логические строки и дерево блоков по отступам. */
 public final class LineReader {
     public static final class Line {
         public final int indent, no;
@@ -20,8 +19,6 @@ public final class LineReader {
             if (i == 0 && ln.startsWith("\uFEFF")) ln = ln.substring(1);
             int startNo = i + 1;
             String body = stripComment(ln);
-            // Python triple-quoted strings may span physical lines. Preserve their
-            // contents verbatim; outside them, continue parenthesized/backslash lines.
             while ((insideTripleString(body) || bracketDepth(body) > 0 || endsWithContinuation(body))
                     && i + 1 < raw.length) {
                 if (insideTripleString(body)) {
@@ -41,7 +38,6 @@ public final class LineReader {
             }
             flat.add(new Line(indent, startNo, body.trim()));
         }
-        // дерево
         List<Line> roots = new ArrayList<>();
         java.util.ArrayDeque<Line> stack = new java.util.ArrayDeque<>();
         for (Line l : flat) {
@@ -132,7 +128,6 @@ public final class LineReader {
     private static boolean endsWithContinuation(String s) {
         String trimmed = s.stripTrailing();
         if (!trimmed.endsWith("\\")) return false;
-        // A slash inside a still-open string is content, not a physical-line join.
         char quote = 0;
         boolean triple = false;
         for (int i = 0; i < trimmed.length() - 1; i++) {

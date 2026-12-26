@@ -3,7 +3,6 @@ package dev.dokicraft.renderer;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Legacy DDLC poem sheet: native 700x720 paper with a wheel- and thumb-scrollable text area. */
 public final class DDLCPoemReadingRenderer {
     private static final float PAPER_X = 290f;
     private static final float PAPER_WIDTH = 700f;
@@ -15,8 +14,7 @@ public final class DDLCPoemReadingRenderer {
     private static final float BODY_BOTTOM = 690f;
     private static final float BODY_HEIGHT = BODY_BOTTOM - BODY_Y;
     private static final float SCROLL_TRACK_X = 976f;
-    private static final float SCROLL_TRACK_W = 14f; // right edge meets the paper edge at x=990
-    // Leave the bottom-right hint area free; the track remains inside the paper.
+    private static final float SCROLL_TRACK_W = 14f;
     private static final float SCROLL_TRACK_BOTTOM = 650f;
     private static final float SCROLL_TRACK_HEIGHT = SCROLL_TRACK_BOTTOM - BODY_Y;
     private float scrollOffset;
@@ -32,7 +30,6 @@ public final class DDLCPoemReadingRenderer {
         draggingScrollbar = false;
     }
 
-    /** Positive wheel delta scrolls toward the beginning of the poem. */
     public void scroll(double verticalAmount) {
         if (!Double.isFinite(verticalAmount)) return;
         scrollOffset = clamp(scrollOffset - (float) verticalAmount * 54f, 0f, maxScroll);
@@ -53,12 +50,9 @@ public final class DDLCPoemReadingRenderer {
 
     public void render(RenderBackend backend, Stage stage, String background,
                        String title, String body, String authorFont, boolean showDismissHint) {
-        // The original poem paper is itself the complete 1280x720 composition.
-        // Do not dim the scene behind it and do not rescale/crop the 700x720 sheet.
         if (background != null && !background.isBlank()
                 && backend.image(background, stage.x(PAPER_X), stage.y(0),
                 PAPER_WIDTH * stage.scale(), PAPER_HEIGHT * stage.scale(), 1f)) {
-            // Texture drawn at exact native virtual coordinates.
         } else {
             Draw.rect(backend, stage, PAPER_X, 0, PAPER_WIDTH, PAPER_HEIGHT, 0xFFF8F5EA);
             Draw.rect(backend, stage, PAPER_X + 4, 4, PAPER_WIDTH - 8, PAPER_HEIGHT - 8, 0xFFE0D9C9);
@@ -100,7 +94,6 @@ public final class DDLCPoemReadingRenderer {
     }
 
     private void renderDismissHint(RenderBackend backend, Stage stage) {
-        // This one-time prompt belongs inside the paper's lower-right corner.
         int[] size = backend.imageSize("gui/poem_dismiss.png");
         if (size == null || size.length < 2 || size[0] <= 0 || size[1] <= 0) return;
         float height = Math.min(44f, size[1]);
@@ -112,7 +105,6 @@ public final class DDLCPoemReadingRenderer {
                 width * stage.scale(), height * stage.scale(), 1f);
     }
 
-    /** Starts dragging (or jumps) the visible scroll thumb. Coordinates are screen-space. */
     public boolean mousePressed(Stage stage, float screenX, float screenY) {
         float x = stage.vx(screenX), y = stage.vy(screenY);
         if (maxScroll <= 1f) return false;

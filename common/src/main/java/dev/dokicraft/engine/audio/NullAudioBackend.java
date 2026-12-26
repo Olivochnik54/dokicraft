@@ -2,7 +2,6 @@ package dev.dokicraft.engine.audio;
 
 import java.util.*;
 
-/** Ничего не воспроизводит, но помнит состояние — удобно для тестов. */
 public final class NullAudioBackend implements AudioBackend {
     public final Map<String, String> started = new LinkedHashMap<>();
     public final Map<String, Float> gains = new HashMap<>();

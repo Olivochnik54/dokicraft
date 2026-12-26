@@ -3,22 +3,7 @@ package dev.dokicraft.renpy;
 import java.util.*;
 import java.util.function.Consumer;
 
-/**
- * Хранилище переменных и вычислитель Python-подмножества.
- * <ul>
- *   <li>vars — сохраняемые переменные (default, присваивания через $);</li>
- *   <li>defined — константы define (не сохраняются, пересоздаются при запуске);</li>
- *   <li>persistent — переживает перезапуск игры.</li>
- * </ul>
- */
 public final class RenPyVariables {
-    /** Minimal Ren'Py dialogue-history object exposed to script code. */
-    /**
-     * Data-only representation of a Ren'Py screen action. Screens are interpreted by
-     * the UI host; keeping action type/arguments as a first-class value means compiled
-     * screen declarations can construct and pass actions without NameError or loss of
-     * their payload. No arbitrary callback is executed while an action is constructed.
-     */
     public static final class ScreenAction implements PyObject {
         private final String action;
         private final List<Object> arguments;
@@ -85,13 +70,8 @@ public final class RenPyVariables {
     public final Map<String, Object> vars = new LinkedHashMap<>();
     public final Map<String, Object> defined = new LinkedHashMap<>();
     private final Map<String, Object> defaults = new LinkedHashMap<>();
-    /** Values created by init-python code (functions, classes, and module globals).
-     * Ren'Py keeps these for the lifetime of the process; a new game resets only the
-     * ordinary store values, not the definitions installed during initialization.
-     */
     private final Map<String, Object> initStore = new LinkedHashMap<>();
     private boolean initStoreCaptured;
-    /** Immutable pre-init baseline used by full_restart/utter_restart before init is re-run. */
     private boolean preInitBaselineCaptured;
     private Map<String, Object> preInitVars = Map.of();
     private Map<String, Object> preInitDefined = Map.of();
@@ -105,9 +85,7 @@ public final class RenPyVariables {
     private final Map<String, Object> builtins = new HashMap<>();
     private final Map<String, NamespaceObj> namespaces = new HashMap<>();
     private NamespaceObj renpyStoreModule;
-    /** Python sys.modules registry; the "renpy" entry aliases the live engine module object. */
     private final Map<String, Object> systemModules = new LinkedHashMap<>();
-    /** Call-local scopes. The first entry is the innermost active Python function/class body. */
     private static final class Scope {
         final Map<String, Object> values = new LinkedHashMap<>();
         final Set<String> globals = new HashSet<>();
@@ -115,14 +93,11 @@ public final class RenPyVariables {
         Scope(Map<String, Object> initial) { values.putAll(initial); }
     }
     private final Deque<Scope> localScopes = new ArrayDeque<>();
-    /** Cooperative pause requested by renpy.ui.interact() or renpy.pause() during a Python block. */
     public record PendingPause(double seconds, boolean hard) {}
     private PendingPause pendingPause;
-    /** Cooperative yield used by RenPyInterpreter.display_menu(). */
     public static final class PyInteractionSignal extends RuntimeException {
         public PyInteractionSignal() { super(null, null, false, false); }
     }
-    /** Python statement-list continuation: resume at the statement that requested a menu. */
     private record ResumeFrame(List<PyStmt> body, int statementIndex) {}
     private final Deque<ResumeFrame> suspendedPythonFrames = new ArrayDeque<>();
     private static final int MAX_PYTHON_LOOP_ITERATIONS = 1_000_000;
@@ -134,7 +109,6 @@ public final class RenPyVariables {
     }
     private record SliceValue(Long start, Long stop, Long step) {}
 
-    /** Missing references collected by an isolated init dry-run. Normal execution stays strict. */
     public record UnresolvedReference(String kind, String symbol, String file, int line,
                                       String context, String arguments) {
         public String location() { return (file == null ? "<script>" : file) + ":" + line; }
@@ -149,7 +123,6 @@ public final class RenPyVariables {
         @Override public void setAttr(String name, Object value) { }
         @Override public String toString() { return "<unresolved:" + path + ">"; }
     }
-    /** Dedicated, stable Ren'Py gui module. Script variables named "gui" must never replace it. */
     private final GuiNamespace guiNamespace = new GuiNamespace();
     private final Random rng = new Random();
     private Consumer<String> warningSink = message -> System.err.println("[DokiCraft] " + message);
@@ -169,10 +142,6 @@ public final class RenPyVariables {
         NamespaceObj renpyInterface = new NamespaceObj(true);
         NamespaceObj renpyDisplayInterface = new NamespaceObj(true);
 
-        // Ren'Py 6.99 exposes draw/core/interface/render as attributes of
-        // renpy.display. These are host adapters, not a second renderer: the
-        // DokiCraft scene renderer remains authoritative, while compatibility
-        // calls made by DDLC's screen effects resolve to safe operations.
         renpyModule.map.put("display", renpyDisplayModule);
         renpyDisplayModule.map.put("draw", renpyDrawModule);
         renpyDisplayModule.map.put("core", renpyCoreModule);
@@ -203,7 +172,6 @@ public final class RenPyVariables {
         systemModules.put("renpy.display.interface", renpyDisplayInterface);
         systemModules.put("renpy.display.render", renpyRenderModule);
         systemModules.put("sys", sysModule);
-        // Ren'Py scripts also use store aliases and imports through sys.modules.
         registerInitValue("display", renpyDisplayModule);
         registerInitValue("draw", renpyDrawModule);
         registerInitValue("core", renpyCoreModule);
@@ -241,10 +209,6 @@ public final class RenPyVariables {
             api.map.put("force_redraw", Boolean.FALSE);
             api.map.put("restart_interaction", Boolean.FALSE);
         }
-        // The compiled splash reset path imports/looks up Ren'Py exports before the
-        // VnSession has loaded any game script. Publish the member on both module
-        // objects here, then let the live session replace this harmless bootstrap
-        // callback with its storage-backed implementation during construction.
         PyCallable bootstrapUnlinkPersistent = (args, kwargs) -> {
             if (!args.isEmpty() || !kwargs.isEmpty())
                 throw new RenPyException("TypeError: renpy.unlink_persistent() takes no arguments");
@@ -255,13 +219,7 @@ public final class RenPyVariables {
         Builtins.install(this);
         installScreenActionConstructors(renpyModule);
         PythonStandardModules.install(this);
-        // Ren'Py exposes the result of the most recent `call` as store._return.
-        // Declare it before any compiled script is imported so Act 2 can safely
-        // read it immediately after `call poem`, including on a clean New Game.
         registerInitValue("_return", null);
-        // DDLC's Act 2 scripts directly mutate Ren'Py's dialogue history list
-        // (pop/slices) to remove unsettling lines. Keep this as an ordinary,
-        // mutable store list; it is re-created for New Game and legacy saves.
         registerInitValue("_history_list", new ArrayList<>());
         registerInitValue("_history", Boolean.TRUE);
         PyCallable baseInitializer = (args, kwargs) -> null;
@@ -271,8 +229,6 @@ public final class RenPyVariables {
         PyClass displayableClass = new PyClass("Displayable", List.of(objectClass));
         registerValue("renpy.Displayable", displayableClass);
         installRenPyBehaviorModules(objectClass, displayableClass);
-        // Make the same mutable list visible through `store` and `renpy.store`
-        // from the very beginning of init, before the first dialogue is shown.
         ensureHistoryState();
         registerFunction("super", (args, kwargs) -> {
             if (args.size() != 2 || !(args.get(0) instanceof PyClass owner) || !(args.get(1) instanceof PyInstance instance))
@@ -283,11 +239,6 @@ public final class RenPyVariables {
         });
     }
 
-    /**
-     * Ren'Py's stock screen actions are callable from global store, renpy.store and
-     * ui namespaces. The screen renderer can interpret these immutable action values
-     * later; construction itself is deliberately side-effect free.
-     */
     private void installScreenActionConstructors(NamespaceObj renpyModule) {
         NamespaceObj storeModule = new NamespaceObj(true);
         renpyStoreModule = storeModule;
@@ -303,7 +254,6 @@ public final class RenPyVariables {
                     throw new RenPyException("TypeError: NullAction() takes no arguments");
                 return new ScreenAction(action, args, kwargs);
             };
-            // Global `store` name used by compiled Python expressions.
             builtins.put(action, constructor);
             vars.putIfAbsent(action, constructor);
             storeModule.map.put(action, constructor);
@@ -320,20 +270,12 @@ public final class RenPyVariables {
         registerInitValue("ui", uiModule);
     }
 
-    /**
-     * Ren'Py's behavior module contains displayable behavior classes used by compiled
-     * credits/screens code. DokiCraft does not run Ren'Py's SDL event stack, but it
-     * must expose the same import paths and constructible class identities so code
-     * such as renpy.display.behavior.clear_keymap_cache() remains safe.
-     */
     private void installRenPyBehaviorModules(PyClass objectClass, PyClass displayableClass) {
         NamespaceObj behavior = new NamespaceObj(false);
         NamespaceObj renpy = namespaces.get("renpy");
         NamespaceObj display = namespaces.get("renpy.display");
         if (renpy == null || display == null) return;
 
-        // Both public paths intentionally point at one module instance, matching
-        // Ren'Py's compatibility alias and allowing imports through sys.modules.
         renpy.map.put("behavior", behavior);
         display.map.put("behavior", behavior);
         namespaces.put("renpy.behavior", behavior);
@@ -395,11 +337,6 @@ public final class RenPyVariables {
         return false;
     }
 
-    /**
-     * Creates a separate variable environment for an init audit. Built-ins are installed
-     * afresh so closures such as ConditionSwitch and renpy.random point at the audit copy.
-     * Runtime-only callbacks (quit/notify) are intentionally not copied.
-     */
     public RenPyVariables forkForDiagnostics() {
         RenPyVariables copy = new RenPyVariables();
         copy.vars.putAll(copyProcessAwareValues(vars, copy));
@@ -411,8 +348,6 @@ public final class RenPyVariables {
         copy.config.map.putAll(copyValues(config.map));
         copy.guiNamespace.map.putAll(copyValues(guiNamespace.map));
         mergeDiagnosticNamespaces(namespaces, copy.namespaces);
-        // Preserve project-specific builtin values, but keep the fresh implementations
-        // of built-ins already installed by the new RenPyVariables constructor.
         for (Map.Entry<String, Object> e : builtins.entrySet())
             copy.builtins.putIfAbsent(e.getKey(), e.getValue());
         copy.diagnosticMode = true;
@@ -422,8 +357,6 @@ public final class RenPyVariables {
     private Map<String, Object> copyProcessAwareValues(Map<String, Object> source, RenPyVariables target) {
         Map<String, Object> result = new LinkedHashMap<>();
         source.forEach((key, value) -> {
-            // Standard modules are rebuilt by the target constructor. Reuse those
-            // target-owned identities instead of deep-copying sys.modules' cyclic graph.
             if (systemModules.get(key) == value && target.systemModules.containsKey(key))
                 result.put(key, target.systemModules.get(key));
             else result.put(key, copyDiagnosticValue(value));
@@ -512,15 +445,8 @@ public final class RenPyVariables {
                 chosenContext, chosenArguments));
     }
 
-    // ---------------- точки расширения ----------------
-    /** Регистрирует функцию: "len" или "renpy.random.randint" (точки создают вложенные пространства имён). */
     public void registerFunction(String dottedName, PyCallable fn) { registerValue(dottedName, fn); }
 
-    /**
-     * Registers an engine-owned callback on a module namespace. Unlike an ordinary
-     * script attribute, the callback is resolved before the writable module map,
-     * so init code or a transient store alias cannot hide core runtime services.
-     */
     public void registerRuntimeFunction(String dottedName, PyCallable fn) {
         String[] parts = dottedName == null ? new String[0] : dottedName.split("\\.");
         NamespaceObj module;
@@ -555,11 +481,6 @@ public final class RenPyVariables {
         module.registerReservedAttribute(parts[parts.length - 1], fn);
     }
 
-    /**
-     * Registers a process-lifetime Python store value before script init runs.
-     * Unlike a renderer-only definition, this is visible to eval()/init python,
-     * is captured by the init-store baseline, and survives New Game/save restore.
-     */
     public void registerInitValue(String name, Object value) {
         if (name == null || name.isBlank() || name.contains("."))
             throw new IllegalArgumentException("init value name must be a non-empty unqualified name");
@@ -569,11 +490,6 @@ public final class RenPyVariables {
             renpyStoreModule.map.put(name, vars.get(name));
     }
 
-    /**
-     * Installs a process-lifetime standard module as a global store value and a
-     * sys.modules entry. The init-store snapshot preserves it across New Game and
-     * restoreVars() just like Ren'Py's imported module globals.
-     */
     public NamespaceObj registerInitModule(String name) {
         if (name == null || name.isBlank() || name.contains("."))
             throw new IllegalArgumentException("module name must be a non-empty unqualified name");
@@ -584,7 +500,6 @@ public final class RenPyVariables {
         return module;
     }
 
-    /** Live sys.modules mapping shared with the sys module. */
     public Map<String, Object> systemModuleMap() { return systemModules; }
 
     public void registerValue(String dottedName, Object value) {
@@ -600,7 +515,6 @@ public final class RenPyVariables {
         ns.map.put(parts[parts.length - 1], value);
     }
 
-    /** True when a static renpy.* or store.* call currently resolves to a callable. */
     public boolean hasRegisteredCallablePath(String dottedName) {
         if (dottedName == null || dottedName.isBlank()) return false;
         String[] parts = dottedName.split("\\.");
@@ -630,7 +544,6 @@ public final class RenPyVariables {
 
     public Random random() { return rng; }
 
-    /** Installs the host log sink used by safe Python compatibility fallbacks. */
     public void setWarningSink(Consumer<String> sink) {
         warningSink = sink == null ? message -> System.err.println("[DokiCraft] " + message) : sink;
     }
@@ -639,7 +552,6 @@ public final class RenPyVariables {
         warningSink.accept(message == null ? "Python compatibility warning" : message);
     }
 
-    // ---------------- define / default ----------------
     public void define(String target, Object value) {
         if (target.contains(".")) { assignDotted(target, value); return; }
         defined.put(target, value);
@@ -662,24 +574,12 @@ public final class RenPyVariables {
                 : namespaces.computeIfAbsent(p[0], k -> new NamespaceObj(true));
         ns.map.put(p[1], value);
     }
-    /**
-     * Captures the Ren'Py store after all init/define/default code has executed.
-     * Top-level Python functions and classes live in this store in Ren'Py, but are
-     * not save-game data; keep a process-local baseline so New Game/load does not
-     * accidentally erase them.
-     */
     public void captureInitStore() {
         initStore.clear();
         vars.forEach((key, value) -> initStore.put(key, deepCopy(value)));
         initStoreCaptured = true;
     }
 
-    /**
-     * Captures all non-persistent globals and mutable module namespaces immediately
-     * before the first script init pass. A full Ren'Py restart repeats init python,
-     * so resetting only `store` is insufficient: config.layers and other module-level
-     * lists/dicts may otherwise be mutated twice (for example list.remove at init).
-     */
     public void capturePreInitBaseline() {
         if (preInitBaselineCaptured) return;
         preInitVars = copyMap(vars);
@@ -690,13 +590,12 @@ public final class RenPyVariables {
         preInitNamespaces = new LinkedHashMap<>(namespaces);
         preInitNamespaceMaps.clear();
         for (NamespaceObj namespace : new LinkedHashSet<>(namespaces.values())) {
-            if (namespace == persistent) continue; // persistent deliberately survives all restarts.
+            if (namespace == persistent) continue;
             preInitNamespaceMaps.put(namespace, copyMap(namespace.map));
         }
         preInitBaselineCaptured = true;
     }
 
-    /** Restores the process's pre-init state while leaving the persistent namespace untouched. */
     public void restorePreInitBaselineForRestart() {
         if (!preInitBaselineCaptured) {
             resetStoreForNewGame();
@@ -717,8 +616,6 @@ public final class RenPyVariables {
             namespace.map.clear();
             namespace.map.putAll(copyMap(entry.getValue()));
         }
-        // NamespaceObj reserved attributes are runtime-owned and intentionally remain
-        // installed; their mirrored map entries were restored from the same baseline.
         ensureHistoryState();
     }
 
@@ -728,7 +625,6 @@ public final class RenPyVariables {
         return copy;
     }
 
-    /** Resets transient store data to its post-init baseline, then reapplies defaults. */
     public void resetStoreForNewGame() {
         pendingPause = null;
         clearPythonContinuation();
@@ -739,17 +635,14 @@ public final class RenPyVariables {
         ensureHistoryState();
     }
 
-    /** После загрузки сохранения: добавить новые default-переменные, которых не было в старом сохранении. */
     public void applyMissingDefaults() { defaults.forEach((k, v) -> vars.putIfAbsent(k, deepCopy(v))); }
 
-    // ---------------- сериализация ----------------
     public Map<String, Object> snapshotVars() {
         Map<String, Object> out = new LinkedHashMap<>();
         vars.forEach((k, v) -> { if (isSerializable(v)) out.put(k, deepCopy(v)); });
         return out;
     }
 
-    /** Python globals(): a dictionary view of the current Ren'Py store namespace. */
     public Map<String, Object> globalSnapshot() {
         Map<String, Object> out = new LinkedHashMap<>();
         out.putAll(defined);
@@ -759,14 +652,12 @@ public final class RenPyVariables {
         out.putIfAbsent("persistent", persistent);
         out.putIfAbsent("config", config);
         out.putIfAbsent("gui", guiNamespace);
-        // Module-level names (renpy, audio, sys, store, ui) are visible in globals().
         for (Map.Entry<String, NamespaceObj> entry : namespaces.entrySet())
             if (!entry.getKey().contains(".")) out.putIfAbsent(entry.getKey(), entry.getValue());
         builtins.forEach(out::putIfAbsent);
         return out;
     }
 
-    /** Python locals(): current function/class locals, or the global store at module scope. */
     public Map<String, Object> localSnapshot() {
         if (localScopes.isEmpty()) return globalSnapshot();
         return new LinkedHashMap<>(localScopes.peek().values);
@@ -781,7 +672,6 @@ public final class RenPyVariables {
         ensureHistoryState();
     }
 
-    /** Repairs history globals in saves written before dialogue history existed. */
     private void ensureHistoryState() {
         if (!(vars.get("_history_list") instanceof List<?>))
             vars.put("_history_list", new ArrayList<>());
@@ -789,14 +679,12 @@ public final class RenPyVariables {
         syncHistoryNamespace();
     }
 
-    /** Keep renpy.store and the global store view backed by the same live list instance. */
     private void syncHistoryNamespace() {
         if (renpyStoreModule == null) return;
         renpyStoreModule.map.put("_history_list", vars.get("_history_list"));
         renpyStoreModule.map.put("_history", vars.get("_history"));
     }
 
-    /** Records one ordinary say interaction using the fields DDLC scripts expect. */
     public void addHistoryEntry(String who, String what) {
         addHistoryEntry("say", who, what, 0xFFFFFFFF);
     }
@@ -841,8 +729,6 @@ public final class RenPyVariables {
         return v;
     }
 
-    // ---------------- выполнение ----------------
-    /** True when {@code name} is a local of the Python function that is currently running. */
     public boolean hasLocal(String name) {
         Scope scope = localScopes.peek();
         return scope != null && scope.values.containsKey(name);
@@ -850,24 +736,18 @@ public final class RenPyVariables {
 
     public Object eval(String src) { return eval(PyParser.parseExprString(src, null, 0)); }
 
-    /** Requests a click-driven interaction after the active Python block completes. */
     public void requestUserInteraction() { requestPause(-1.0, false); }
-    /** Requests a timed or click-driven pause, cooperatively yielded after the Python block. */
     public void requestPause(double seconds, boolean hard) {
         if (pendingPause == null) pendingPause = new PendingPause(seconds, hard);
     }
-    /** Consumes pending pause metadata exactly once. */
     public PendingPause consumePauseRequest() {
         PendingPause requested = pendingPause;
         pendingPause = null;
         return requested;
     }
-    /** Compatibility helper for older callers that only need to know whether a click wait exists. */
     public boolean consumeUserInteractionRequest() { return consumePauseRequest() != null; }
-    /** Clears requests raised during init code, where no user interaction may be yielded. */
     public void clearUserInteractionRequest() { pendingPause = null; }
 
-    /** Discards a suspended Python continuation when a script is restarted or abandoned. */
     public void clearPythonContinuation() { suspendedPythonFrames.clear(); }
 
     public void exec(List<PyStmt> body) {
@@ -884,15 +764,12 @@ public final class RenPyVariables {
             if (!diagnosticMode) {
                 try { exec(statement); }
                 catch (PyInteractionSignal signal) {
-                    // Frames are pushed while the signal unwinds: inner blocks first,
-                    // then their parents. On resume the same AST path is replayed, but
-                    // all statements before the call site are skipped.
                     suspendedPythonFrames.push(new ResumeFrame(body, i));
                     throw signal;
                 }
             } else {
                 try { exec(statement); }
-                catch (RenPyException ignored) { /* Continue collecting independent init references. */ }
+                catch (RenPyException ignored) { }
             }
         }
     }
@@ -905,8 +782,6 @@ public final class RenPyVariables {
             case PyStmt.AugAssign a -> assign(a.target(), binary(a.op(), eval(a.target()), eval(a.value())));
             case PyStmt.If i -> {
                 if (diagnosticMode) {
-                    // Audit every branch. A dry-run must not let the current platform's
-                    // condition hide unresolved identifiers in another init branch.
                     for (Expr condition : i.conds()) {
                         try { eval(condition); } catch (RenPyException ignored) { }
                     }
@@ -956,8 +831,6 @@ public final class RenPyVariables {
                 try {
                     exec(t.body());
                 } catch (ReturnSignal | ContinueSignal | BreakSignal | RenPyJumpSignal | PyInteractionSignal | RenPyRestartSignal controlFlow) {
-                    // Script-level control flow must escape Python try/except blocks;
-                    // it is not an ordinary Python exception to be handled by `except:`.
                     throw controlFlow;
                 } catch (RuntimeException failure) {
                     if (t.handler() == null) throw failure;
@@ -1161,7 +1034,6 @@ public final class RenPyVariables {
         throw new RenPyException("TypeError: slice indices must be integers or None");
     }
 
-    /** Returns normalized [start, stop, step] bounds using Python-like slice clamping. */
     private static int[] sliceBounds(int size, SliceValue slice) {
         long step = slice.step() == null ? 1L : slice.step();
         if (step == 0) throw new RenPyException("ValueError: slice step cannot be zero");
@@ -1266,9 +1138,6 @@ public final class RenPyVariables {
                         localScopes.pop();
                     }
                 }
-                // Generator expressions are represented by an eager list in this
-                // compact interpreter; all/any/sum and other iterable consumers
-                // still receive the expected values in source order.
                 return values;
             }
             case Expr.Unary u: {
@@ -1327,26 +1196,16 @@ public final class RenPyVariables {
     }
 
     private Object lookup(String name) {
-        // Runtime modules are process-owned objects, not Python local variables. Resolve
-        // `renpy` before function locals so a temporary/local `renpy` binding cannot hide
-        // APIs registered by VnSession (notably unlink_persistent during the splash reset).
         if ((name.equals("renpy") || name.equals("sys")) && namespaces.containsKey(name))
             return namespaces.get(name);
         for (Scope scope : localScopes)
             if (scope.values.containsKey(name)) return scope.values.get(name);
-        // The gui module has a stable identity; never resolve it from script locals/globals.
         if (name.equals("gui")) return guiNamespace;
-        // Ren'Py module namespaces are runtime modules, not ordinary script variables.
-        // A loose assignment/define named "gui" must not replace the module object and
-        // hide helpers such as gui.variant during the later GUI bootstrap phase.
         if ((name.equals("gui") || name.equals("config") || name.equals("persistent")
                 || name.equals("build")) && namespaces.containsKey(name)) return namespaces.get(name);
         if (vars.containsKey(name)) return vars.get(name);
         if (defined.containsKey(name)) return defined.get(name);
         if (builtins.containsKey(name)) return builtins.get(name);
-        // Ren'Py's `define audio.track = ...` declarations are also addressable
-        // by their short name in script statements such as `play music track`.
-        // Keep ordinary store/builtin names higher priority, then consult audio.
         NamespaceObj audio = namespaces.get("audio");
         if (audio != null && audio.map.containsKey(name)) return audio.map.get(name);
         if (namespaces.containsKey(name)) return namespaces.get(name);
@@ -1377,11 +1236,10 @@ public final class RenPyVariables {
                             if (kw.putIfAbsent(key, entry.getValue()) != null) throw new RenPyException("TypeError: got multiple values for keyword argument '" + key + "'");
                         }
                     } else if (diagnosticMode && value instanceof UnresolvedValue) {
-                        // The unresolved source is recorded by eval(); continue to inspect explicit args.
                     } else throw new RenPyException("TypeError: argument after ** must be a mapping");
                 } else {
                     if (value instanceof Iterable<?> iterable) for (Object item : iterable) args.add(item);
-                    else if (diagnosticMode && value instanceof UnresolvedValue) { /* already recorded */ }
+                    else if (diagnosticMode && value instanceof UnresolvedValue) { }
                     else throw new RenPyException("TypeError: argument after * must be iterable");
                 }
             } else args.add(eval(argument));
@@ -1479,7 +1337,6 @@ public final class RenPyVariables {
         };
     }
 
-    /** Describes an expression's name/attribute path without exposing literal values. */
     private static String describeExprPath(Expr e) {
         return switch (e) {
             case Expr.Name n -> n.id();
@@ -1570,11 +1427,6 @@ public final class RenPyVariables {
         }
         throw new RenPyException("Bad operator " + op);
     }
-    /**
-     * Stable GUI module surface. Known methods are registered by Builtins; variant has a
-     * fail-safe implementation because DDLC checks it during GUI bootstrap. Unknown GUI
-     * configuration attributes default to null instead of aborting script initialization.
-     */
     private static final class GuiNamespace extends NamespaceObj {
         GuiNamespace() { super(true); }
 

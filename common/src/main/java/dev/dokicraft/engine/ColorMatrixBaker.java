@@ -14,11 +14,6 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Bakes im.MatrixColor / TintMatrix / SaturationMatrix / nested composite displayables into
- * ordinary PNG resources held in memory, so every render backend draws them like any other file.
- * Used for Act 2's y_cg3 day / sunset / night / darkened-blood / faded-smile stages.
- */
 final class ColorMatrixBaker {
     private final ResourceProvider source;
     private final MemoryProvider output;
@@ -29,7 +24,6 @@ final class ColorMatrixBaker {
         this.output = output;
     }
 
-    /** Returns a resource key for the derived pseudo path, or null when a layer could not be read. */
     String bake(String derivedPath) {
         String cached = bakedKeys.get(derivedPath);
         if (cached != null) return cached;
@@ -64,7 +58,6 @@ final class ColorMatrixBaker {
             BufferedImage canvas = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
             Graphics2D g = canvas.createGraphics();
             for (int i = 0; i < images.size(); i++) {
-                // A missing optional layer is skipped, never fatal.
                 if (images.get(i) != null) g.drawImage(images.get(i), composite.layers().get(i).x(), composite.layers().get(i).y(), null);
             }
             g.dispose();

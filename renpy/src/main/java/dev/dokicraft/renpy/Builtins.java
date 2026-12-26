@@ -3,16 +3,10 @@ package dev.dokicraft.renpy;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 
-/** Встроенные функции и значения: len, str, int, Character, Dissolve, Fade, Solid, Image, переходы, renpy.random. */
 final class Builtins {
     private static final AtomicLong DYNAMIC_TRANSFORM_IDS = new AtomicLong();
     static void install(RenPyVariables v) {
-        // Standard-library datetime compatibility for DDLC's splash/startup scripts.
         PythonDateTimeModule.install(v);
-        // Ren'Py's _() marks a string for translation. DokiCraft does not yet load
-        // Ren'Py translation catalogs, so preserve the source text as the fallback.
-        // Returning the original object (rather than coercing it) also matches the
-        // identity behavior needed by init expressions that wrap translated strings.
         v.registerFunction("_", (a, k) -> {
             if (a.isEmpty()) throw new RenPyException("TypeError: _() requires a text argument");
             return a.get(0);
@@ -27,8 +21,6 @@ final class Builtins {
         });
         v.registerFunction("str", (a, k) -> a.isEmpty() ? "" : Py.str(a.get(0)));
         v.registerFunction("repr", (a, k) -> Py.repr(a.get(0)));
-        // splash.rpy and later Python blocks use the standard namespace introspection
-        // helpers when entering Act 3. Return snapshots of the live Ren'Py store/local scope.
         v.registerFunction("globals", (a, k) -> {
             if (!a.isEmpty() || !k.isEmpty()) throw new RenPyException("TypeError: globals() takes no arguments");
             return v.globalSnapshot();
@@ -37,10 +29,6 @@ final class Builtins {
             if (!a.isEmpty() || !k.isEmpty()) throw new RenPyException("TypeError: locals() takes no arguments");
             return v.localSnapshot();
         });
-        // Python eval() is used by DDLC scripts to evaluate a dynamically-built
-        // expression (for example, a variable/route lookup). Evaluate only through
-        // DokiCraft's restricted Ren'Py expression parser; never delegate to Java,
-        // a scripting engine, or the host JVM.
         v.registerFunction("eval", (a, k) -> {
             if (a.isEmpty()) throw new RenPyException("TypeError: eval() missing required argument 'expression'");
             if (a.size() > 1 || !k.isEmpty())
@@ -80,8 +68,6 @@ final class Builtins {
             for (Object value : iterableValues(a.get(0), "any")) if (Py.truthy(value)) return Boolean.TRUE;
             return Boolean.FALSE;
         });
-        // Python 2's map/filter/zip/enumerate return eager lists. DokiCraft stores
-        // tuples as ordinary lists internally, matching the rest of its Python AST.
         v.registerFunction("map", (a, k) -> pythonMap(a, k));
         v.registerFunction("filter", (a, k) -> pythonFilter(a, k));
         v.registerFunction("zip", (a, k) -> pythonZip(a, k));
@@ -116,8 +102,6 @@ final class Builtins {
         v.registerFunction("chr", (a, k) -> {
             requireBuiltinArgs("chr", a, k, 1, 1);
             long code = integerValue(a.get(0), "chr");
-            // DDLC's Ren'Py runtime is Python 2: chr() returns a one-byte string;
-            // Unicode code points are handled by the separate unichr API.
             if (code < 0 || code > 255) throw new RenPyException("ValueError: chr() arg not in range(256)");
             return String.valueOf((char) code);
         });
@@ -141,10 +125,6 @@ final class Builtins {
             return number < 0 ? "-0b" + Long.toBinaryString(-number) : "0b" + Long.toBinaryString(number);
         });
 
-        // --- Ren'Py / DDLC compatibility ---
-        // DDLC imports the optional "singleton" helper to create an OS-level process lock.
-        // A DokiCraft session already has one engine instance, so the lock is unnecessary;
-        // keep the API shape without creating files, loading Python modules, or executing code.
         v.registerFunction("singleton.SingleInstance", (a, k) -> {
             NamespaceObj instance = new NamespaceObj(true);
             instance.map.put("initialized", Boolean.TRUE);
@@ -153,24 +133,13 @@ final class Builtins {
         });
         v.registerFunction("singleton.f", (a, k) -> null);
 
-        // Ren'Py's build module is used by options.rpy to describe distributable archives
-        // and file classifications. These calls are build-time metadata only; they must
-        // be callable during a game session, but have no runtime effect in DokiCraft.
         PyCallable buildMetadataNoOp = (a, k) -> null;
         v.registerFunction("build.archive", buildMetadataNoOp);
         v.registerFunction("build.classify", buildMetadataNoOp);
         v.registerFunction("build.documentation", buildMetadataNoOp);
 
-        // Ren'Py's global style object is a large styling subsystem. DokiCraft does not
-        // render Ren'Py styles yet, but scripts may inspect or configure style properties
-        // during init. A permissive inert namespace prevents those optional declarations
-        // from aborting script loading; actual style rendering remains unsupported.
         v.registerValue("style", new StyleNamespace());
 
-        // Ren'Py's GUI configuration module is initialized by gui.rpy before the
-        // story starts. The visual presentation is owned by DokiCraft, so gui.init
-        // records no external state; the namespace still accepts the standard
-        // gui.* assignments used by the compiled game scripts.
         v.registerFunction("gui.init", (a, k) -> null);
         v.registerFunction("gui.preference", (a, k) -> a.size() > 1 ? a.get(1) : null);
         v.registerFunction("gui.variant", (a, k) -> Boolean.FALSE);
@@ -199,21 +168,10 @@ final class Builtins {
         v.registerValue("gui.name_xpos", 140L);
         v.registerValue("gui.name_ypos", 540L);
 
-        // --- Ren'Py ---
-        // A few compiled DDLC image/init expressions reach this compatibility layer
-        // with `subpixel` represented as a bare name instead of an ATL property.
-        // Ren'Py's default is false; expose that default so script initialization
-        // does not abort. This is a compatibility fallback, not subpixel rendering.
         v.registerValue("subpixel", Boolean.FALSE);
 
-        // Ren'Py's default keymap is a dictionary of action names to key bindings.
-        // DDLC mutates a few lists during init (notably game_menu.remove and
-        // hide_windows.append), so provide only the entries it expects and keep
-        // the data isolated from Minecraft's own key bindings.
         Map<String, Object> keymap = new LinkedHashMap<>();
         keymap.put("game_menu", new ArrayList<>(List.of("K_ESCAPE", "K_MENU", "mouseup_3")));
-        // Ren'Py 6.99 (the generation used by DDLC 1.1.1) provides these
-        // default dismiss bindings. DDLC's compiled init code mutates this list.
         keymap.put("dismiss", new ArrayList<>(List.of("mouseup_1", "K_RETURN", "K_SPACE", "K_KP_ENTER")));
         keymap.put("hide_windows", new ArrayList<>(List.of("mouseup_2")));
         keymap.put("self_voicing", new ArrayList<>(List.of("v")));
@@ -229,19 +187,12 @@ final class Builtins {
             String img = k.get("image") instanceof String s ? s : null;
             boolean dynamic = Py.truthy(k.get("dynamic"));
 
-            // Ren'Py stores the default interaction/display options on every
-            // Character instance in `display_args`. Preserve the options supplied
-            // to Character(...), so script helpers such as DDLC's Act 3 setup can
-            // inspect or mutate them instead of failing attribute lookup.
             Map<String, Object> displayArgs = CharacterDef.defaultDisplayArgs();
             for (String option : List.of("interact", "slow", "afm", "ctc", "ctc_pause",
                     "ctc_timedpause", "ctc_position", "all_at_once", "with_none", "callback", "type")) {
                 if (k.containsKey(option)) displayArgs.put(option, k.get(option));
             }
 
-            // ADVCharacter exposes these dictionaries as part of its public API.
-            // In Ren'Py, properties prefixed with who_/what_/window_/show_/cb_ are
-            // stripped of their prefix and routed to the corresponding argument map.
             Map<String, Object> whoArgs = CharacterDef.defaultTextArgs();
             Map<String, Object> whatArgs = CharacterDef.defaultTextArgs();
             Map<String, Object> windowArgs = new LinkedHashMap<>();
@@ -266,7 +217,6 @@ final class Builtins {
                     cbArgs.put(property.substring(3), value);
                 }
             }
-            // Legacy Ren'Py configurations use who_color as a Character property.
             if (k.get("who_color") instanceof String whoColor) whoArgs.put("color", whoColor);
 
             return new CharacterDef(nm, color, img,
@@ -275,8 +225,6 @@ final class Builtins {
                     whoArgs, whatArgs, windowArgs, showArgs, cbArgs);
         };
         v.registerFunction("Character", characterFactory);
-        // Ren'Py's DynamicCharacter is Character(name_expr, dynamic=True): the
-        // expression string is evaluated for every dialogue line, not at define time.
         v.registerFunction("DynamicCharacter", (a, k) -> {
             Map<String, Object> options = new LinkedHashMap<>(k);
             options.put("dynamic", Boolean.TRUE);
@@ -284,14 +232,11 @@ final class Builtins {
         });
         v.registerFunction("Solid", (a, k) -> new ImageValue.Solid(Py.parseColor((String) a.get(0))));
         v.registerFunction("Image", (a, k) -> new ImageValue.File((String) a.get(0)));
-        // Python-level Transform(...) is also used as an object in `at_list`.
-        // Store its native transform properties in a RenPyTransformValue; the host
-        // registers it with the scene manager when the value is consumed by show().
         v.registerFunction("Transform", (a, k) -> {
             if (a.size() > 1)
                 throw new RenPyException("TypeError: Transform() accepts at most one child displayable");
             Map<String, Object> properties = new LinkedHashMap<>(k);
-            properties.remove("child"); // child wrapping is handled by displayable constructors, not at_list.
+            properties.remove("child");
             for (Map.Entry<String, Object> entry : properties.entrySet()) {
                 Object value = entry.getValue();
                 if (!(value instanceof Number) && !(value instanceof Boolean))
@@ -300,10 +245,6 @@ final class Builtins {
             String name = "__dynamic_transform_" + DYNAMIC_TRANSFORM_IDS.incrementAndGet();
             return new RenPyTransformValue(name, properties);
         });
-        // LiveTile is Ren'Py's historical name for Tile (the alias remains supported
-        // for old games). Keep the child displayable intact so image declarations can
-        // load; the current scene backend does not yet repeat the texture to fill its
-        // allocated rectangle, so this is deliberately a compatibility passthrough.
         PyCallable tilePassthrough = (a, k) -> {
             if (a.isEmpty()) throw new RenPyException("TypeError: Tile() missing required argument 'child'");
             if (a.size() > 2) throw new RenPyException("TypeError: Tile() accepts child and optional style");
@@ -311,10 +252,6 @@ final class Builtins {
         };
         v.registerFunction("Tile", tilePassthrough);
         v.registerFunction("LiveTile", tilePassthrough);
-        // ParameterizedText is a displayable template: Ren'Py supplies the actual
-        // string at the show site. Keep style and display properties as structured
-        // data. Fixed-content Text is handled separately below and can be drawn by
-        // the scene renderer without requiring the screen subsystem.
         v.registerFunction("ParameterizedText", (a, k) -> {
             if (a.size() > 1)
                 throw new RenPyException("TypeError: ParameterizedText accepts at most one positional style argument");
@@ -327,10 +264,6 @@ final class Builtins {
             properties.remove("style");
             return new ImageValue.ParameterizedText(style, properties);
         });
-        // Text is the fixed-content sibling of ParameterizedText. Unlike the
-        // latter, it already has its text when the displayable is constructed.
-        // Preserve the style and display properties so the scene layer can draw
-        // it as text rather than accidentally treating it as an image filename.
         v.registerFunction("Text", (a, k) -> {
             if (a.isEmpty())
                 throw new RenPyException("TypeError: Text() missing required argument 'text'");
@@ -350,9 +283,6 @@ final class Builtins {
             String style = styleValue instanceof String s ? s : "default";
             return new ImageValue.Text(Py.str(a.get(0)), style, properties);
         });
-        // ConditionSwitch takes (Python-condition-string, displayable) pairs. Keep the
-        // condition strings unevaluated until the image is shown so persistent/game
-        // variables can change which displayable is selected later in the session.
         v.registerFunction("ConditionSwitch", (a, k) -> {
             if (a.isEmpty() || (a.size() & 1) != 0)
                 throw new RenPyException("ConditionSwitch expects condition/displayable pairs (an even number of arguments)");
@@ -366,9 +296,6 @@ final class Builtins {
             return new ImageValue.ConditionSwitch(branches, expression -> Py.truthy(v.eval(expression)));
         });
         v.registerFunction("Dissolve", (a, k) -> TransitionSpec.dissolve(Py.dbl(a.get(0))));
-        // DDLC transforms.rpy builds scene changes from these two Ren'Py transition helpers.
-        // Pause is a transition class (not the ATL pause statement); MultipleTransition
-        // consumes one alternating list of scene displayables and transition objects.
         v.registerFunction("Pause", (a, k) -> {
             if (a.isEmpty()) throw new RenPyException("Pause expects a duration");
             return TransitionSpec.pause(Py.dbl(a.get(0)));
@@ -378,21 +305,12 @@ final class Builtins {
                 throw new RenPyException("MultipleTransition expects one list argument");
             return TransitionSpec.multiple(sequence);
         });
-        // ImageDissolve(control, delay, ...) uses a mask in Ren'Py. DokiCraft's
-        // first transition backend does not yet implement mask sampling, but it can
-        // preserve the timeline and render the same duration as a regular dissolve.
         v.registerFunction("ImageDissolve", (a, k) -> {
             if (a.size() < 2) throw new RenPyException("ImageDissolve expects a control image and duration");
             return TransitionSpec.dissolve(Py.dbl(a.get(1)));
         });
-        // A missing compiled definition must not prevent the opening scene from running.
-        // If transforms.rpy successfully defines this name, RenPyVariables.defined takes
-        // precedence over this conservative one-second dissolve fallback.
         v.registerValue("dissolve_scene_full", TransitionSpec.dissolve(1.0));
 
-        // GUI scripts use Ren'Py's Borders(left, top, right, bottom) value while building
-        // style configuration. DokiCraft does not render Ren'Py styles yet, so preserve the
-        // values as inert data instead of failing script initialization with NameError.
         v.registerFunction("Borders", (a, k) -> {
             Map<String, Object> value = new LinkedHashMap<>();
             value.put("values", new ArrayList<>(a));
@@ -417,12 +335,9 @@ final class Builtins {
             v.registerValue("move" + d, TransitionSpec.slide("move" + d, 0.5));
             v.registerValue("ease" + d, TransitionSpec.slide("move" + d, 0.5));
         }
-        // Ren'Py's character exit aliases are fades plus a short lateral movement
-        // in DokiCraft's scene renderer (SceneState handles both channels together).
         v.registerValue("lhide", TransitionSpec.slide("lhide", 0.5));
         v.registerValue("rhide", TransitionSpec.slide("rhide", 0.5));
         v.registerValue("hide", TransitionSpec.dissolve(0.5));
-        // renpy.random.*  (используется общий Random, можно подменить seed)
         v.registerFunction("renpy.random.randint", (a, k) -> {
             long lo = (Long) a.get(0), hi = (Long) a.get(1);
             return lo + (long) (v.random().nextDouble() * (hi - lo + 1));
@@ -433,11 +348,6 @@ final class Builtins {
                 throw new RenPyException("TypeError: renpy.random.choice() takes one sequence argument");
             return PythonStandardModules.safeChoice(v.random(), a.get(0), v, "renpy.random.choice");
         });
-        // DDLC registers an additional music channel during init (music_poem).
-        // Channel registration is configuration metadata. The live VnSession replaces
-        // the harmless API defaults below with callbacks backed by AudioMixer.
-        // Preserve the registered channel options so later compatibility code can
-        // inspect them, but do not start playback or mutate the host audio backend.
         Map<String, Map<String, Object>> musicChannels = new LinkedHashMap<>();
         NamespaceObj music = new NamespaceObj(false);
         music.map.put("register_channel", (PyCallable) (a, k) -> {
@@ -451,8 +361,6 @@ final class Builtins {
             return null;
         });
         music.map.put("channels", musicChannels);
-        // Standalone parser/init contexts have no live audio mixer. VnSession replaces
-        // this harmless default with a callback backed by its actual AudioMixer.
         music.map.put("get_playing", (PyCallable) (a, k) -> {
             if (a.size() > 1 || (k.size() > 1) || (!k.isEmpty() && !k.containsKey("channel")))
                 throw new RenPyException("TypeError: get_playing() accepts an optional channel argument");
@@ -463,15 +371,10 @@ final class Builtins {
                 throw new RenPyException("TypeError: get_pos() accepts an optional channel argument");
             return null;
         });
-        // Runtime VnSession replaces these harmless init/parser defaults with callbacks
-        // backed by AudioMixer. Keep the methods present in isolated importer contexts too.
         for (String method : new String[]{"play", "stop", "queue", "set_volume"})
             music.map.put(method, (PyCallable) (a, k) -> null);
         v.registerValue("renpy.music", music);
         v.registerFunction("renpy.list_saved_games", (a, k) -> List.of());
-        // Keep the API present in every RenPyVariables environment, including the
-        // actual game runtime before VnSession binds its storage-backed implementation.
-        // VnSession replaces this harmless parser/init fallback with a real callback.
         v.registerFunction("renpy.unlink_persistent", (a, k) -> {
             if (!a.isEmpty() || !k.isEmpty())
                 throw new RenPyException("TypeError: renpy.unlink_persistent() takes no arguments");
@@ -482,17 +385,9 @@ final class Builtins {
         sound.map.put("play", (PyCallable) (a, k) -> null);
         sound.map.put("stop", (PyCallable) (a, k) -> null);
         v.registerValue("renpy.sound", sound);
-        // DDLC's options.rpy trims one legacy save location during init and consults
-        // renpy.game preferences on some platform branches. Keep these structures
-        // writable and harmless; DokiCraft's authoritative saves live in its own
-        // storage layer rather than Ren'Py's original save-location manager.
         v.registerValue("renpy.loadsave.location.locations",
                 new ArrayList<>(List.of("dokicraft", "legacy-renpy-location")));
         v.registerValue("renpy.game", new StyleNamespace());
-        // renpy.displayable() resolves the common string/color forms used by
-        // DDLC's custom displayable constructors (notably AnimatedMask). Existing
-        // displayable values pass through unchanged; this is conversion only and
-        // does not claim to implement Ren'Py's render/compositing API.
         v.registerFunction("renpy.displayable", (a, k) -> {
             if (a.isEmpty())
                 throw new RenPyException("TypeError: displayable() missing required argument 'd'");
@@ -516,7 +411,6 @@ final class Builtins {
         if (args.size() > max) throw new RenPyException("TypeError: " + name + "() takes at most " + max + " argument(s)");
     }
 
-    /** Converts the sequence types used by DDLC into Python iteration order. */
     private static List<Object> iterableValues(Object value, String function) {
         List<Object> result = new ArrayList<>();
         if (value instanceof String text) {
@@ -552,7 +446,7 @@ final class Builtins {
             return ((Number) value).longValue();
         if (value instanceof java.math.BigInteger integer) {
             try { return integer.longValueExact(); }
-            catch (ArithmeticException ignored) { /* report the normal integer-argument error below */ }
+            catch (ArithmeticException ignored) { }
         }
         throw new RenPyException("TypeError: " + function + "() integer argument expected");
     }
@@ -563,7 +457,6 @@ final class Builtins {
         throw new RenPyException("TypeError: " + name + "() first argument must be callable or None");
     }
 
-    /** Python 2 map semantics, including map(None, ...) and longest-input padding. */
     private static Object pythonMap(List<Object> args, Map<String, Object> kwargs) {
         if (!kwargs.isEmpty()) throw new RenPyException("TypeError: map() takes no keyword arguments");
         if (args.size() < 2) throw new RenPyException("TypeError: map() must have at least two arguments");
@@ -576,8 +469,6 @@ final class Builtins {
             longest = Math.max(longest, values.size());
         }
         List<Object> result = new ArrayList<>(longest);
-        // With one iterable, map(None, sequence) copies its elements. With multiple
-        // iterables, Python 2 pads shorter inputs with None until the longest ends.
         for (int row = 0; row < longest; row++) {
             List<Object> values = new ArrayList<>(inputs.size());
             for (List<Object> input : inputs) values.add(row < input.size() ? input.get(row) : null);
@@ -663,7 +554,6 @@ final class Builtins {
         return result;
     }
 
-    /** LiveComposite(size, (x, y), img, (x, y), img, ...): size может быть None. */
     private static final class StyleNamespace extends NamespaceObj {
         private static final Set<String> MUTATORS = Set.of(
                 "set", "clear", "take", "add", "update", "set_parent", "replace_properties", "add_properties");
@@ -679,7 +569,6 @@ final class Builtins {
         }
     }
 
-    /** im.MatrixColor, im.Recolor and the 6.99 im.matrix.* / 7.x *Matrix constructors. */
     private static void registerColorMatrixApis(RenPyVariables v) {
         final double[] LUMA = {0.2126, 0.7152, 0.0722};
         PyCallable matrixColor = (a, k) -> {
@@ -713,7 +602,6 @@ final class Builtins {
         v.registerFunction("im.matrix.invert", (a, k) -> ColorMatrix.invert());
         v.registerFunction("im.matrix.opacity", (a, k) -> ColorMatrix.opacity(Py.dbl(a.get(0))));
         v.registerFunction("im.matrix.colorize", (a, k) -> ColorMatrix.colorize(colorChannels(a.get(0)), colorChannels(a.get(1))));
-        // Ren'Py 7+/8 names used by newer scripts.
         v.registerFunction("IdentityMatrix", (a, k) -> ColorMatrix.identity());
         v.registerFunction("TintMatrix", (a, k) -> {
             double[] c = colorChannels(a.get(0)); return ColorMatrix.tint(c[0], c[1], c[2]);

@@ -3,11 +3,6 @@ package dev.dokicraft.renpy;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * A small Python-visible transform value used for DDLC's generated positional presets.
- * It is deliberately independent of the renderer module; the host registers the same
- * properties in its scene transform registry.
- */
 public final class RenPyTransformValue implements PyObject {
     private final String name;
     private final Map<String, Object> properties = new LinkedHashMap<>();

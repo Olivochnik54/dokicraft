@@ -17,7 +17,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.zip.DeflaterOutputStream;
 
-/** Synthetic-only import-to-interpreter test; no original DDLC content is used. */
 public final class RpycScriptImporterSelfTest {
     public static void main(String[] args) throws Exception {
         byte[] file = rpc2WithStartLabel();
@@ -286,7 +285,6 @@ public final class RpycScriptImporterSelfTest {
             throw new AssertionError("replacement label origin was not updated to alternate RPC2 slot");
     }
 
-    /** Configured slot 2 intentionally omits the poem-response labels; slot 1 carries them. */
     private static byte[] rpc2WithAlternateLabelSlots() throws Exception {
         Pickle slot1 = new Pickle();
         beginPickleScript(slot1);
@@ -438,7 +436,7 @@ label script-ch5:
         appendSayLabel(p, "m_natsuki_0", "Natsuki response label", 7);
         p.objectEnd(); p.op('a');
 
-        p.objectEnd(); p.op('a'); // start label, then top-level list
+        p.objectEnd(); p.op('a');
         p.op(0x86); p.op('.');
         byte[] compressed = deflate(p.bytes());
         int offset = 34;
@@ -521,9 +519,7 @@ label script-ch5:
         p.fieldText("filename", "menu-header-fixture.rpy");
         p.fieldInt("linenumber", 2);
         p.shortText("items"); p.op(']');
-        // Ren'Py compiled menu item: (label, condition, block). A None block is a prompt.
         p.op('('); p.unicode("Who should I show my poem to first?"); p.op('N'); p.op('N'); p.op('t'); p.op('a');
-        // Real answer items have a non-null block and remain selectable.
         p.op('('); p.unicode("Sayori"); p.op('N'); p.op(']'); p.op('t'); p.op('a');
         p.op('('); p.unicode("Yuri"); p.op('N'); p.op(']'); p.op('t'); p.op('a');
         p.objectEnd(); p.op('a');
@@ -621,19 +617,19 @@ label before_main_menu:
         p.fieldBool("interact", true);
         p.fieldNull("attributes");
         p.objectEnd();
-        p.op('a'); // append Say object to Label.block
+        p.op('a');
         p.objectStart("renpy.ast.With");
         p.fieldText("expr", "None");
         p.fieldText("filename", "fixture.rpy");
         p.fieldInt("linenumber", 3);
         p.objectEnd();
-        p.op('a'); // append With(None)
+        p.op('a');
         p.objectStart("renpy.ast.UserStatement");
         p.fieldText("line", "pass");
         p.fieldText("filename", "fixture.rpy");
         p.fieldInt("linenumber", 4);
         p.objectEnd();
-        p.op('a'); // UserStatement is parsed by the restricted .rpy parser
+        p.op('a');
         p.objectStart("renpy.ast.UserStatement");
         p.fieldText("line", "window hide(None)");
         p.fieldText("filename", "fixture.rpy");
@@ -648,15 +644,14 @@ label before_main_menu:
         p.fieldText("filename", "splash.rpy"); p.fieldInt("linenumber", 332);
         p.shortText("imspec"); p.op('(');
         p.pyExpr("Text('Now everyone can be happy.', style='sayori_text')");
-        p.op(0x88); // expression=True
-        p.op('N'); // tag
-        p.op('N'); // layer
-        p.op(']'); // at list
-        p.op('N'); // zorder
+        p.op(0x88);
+        p.op('N');
+        p.op('N');
+        p.op(']');
+        p.op('N');
         p.op('t');
-        p.objectEnd(); p.op('a'); // append expression Show to Label.block
+        p.objectEnd(); p.op('a');
 
-        // Live 6.99 `show expression (...) as credits_image_1 at credits_scroll_right`: slot 1 is the source text.
         p.objectStart("renpy.ast.Show");
         p.fieldText("filename", "credits.rpy"); p.fieldInt("linenumber", 496);
         p.shortText("imspec"); p.op('(');
@@ -667,31 +662,28 @@ label before_main_menu:
         p.op('N'); p.op('N'); p.op(']'); p.op('t');
         p.objectEnd(); p.op('a');
 
-        // ImSpec layout is (name_or_expression, expression_flag, tag, layer, at_list, zorder).
-        // A character's transform lives in field 4; field 3 is only the display layer.
         p.objectStart("renpy.ast.Show");
         p.fieldText("filename", "script-ch20.rpy"); p.fieldInt("linenumber", 494);
         p.shortText("imspec"); p.op('(');
-        p.op('('); p.unicode("natsuki"); p.unicode("1c"); p.op('t'); // image name tuple
-        p.op(0x89); // expression=False
-        p.op('N'); // tag=None
-        p.unicode("master"); // layer
-        p.op(']'); p.pyExpr("t22"); p.op('a'); // at_list = [PyExpr("t22")]
+        p.op('('); p.unicode("natsuki"); p.unicode("1c"); p.op('t');
+        p.op(0x89);
+        p.op('N');
+        p.unicode("master");
+        p.op(']'); p.pyExpr("t22"); p.op('a');
         p.op('N'); p.op('t');
-        p.objectEnd(); p.op('a'); // append legacy-layout positioned Show to Label.block
+        p.objectEnd(); p.op('a');
 
-        // Live Ren'Py 6.99 ImSpec: (name, expression, tag, at_list, layer, zorder, behind).
         p.objectStart("renpy.ast.Show");
         p.fieldText("filename", "script-ch0.rpy"); p.fieldInt("linenumber", 27);
         p.shortText("imspec"); p.op('(');
-        p.op('('); p.unicode("yuri"); p.unicode("1l"); p.op('t'); // image name tuple
-        p.op(0x89); // expression=False
-        p.op('N'); // tag=None
-        p.op(']'); p.pyExpr("t21"); p.op('a'); // at_list in field 3
-        p.op('N'); // layer=None
-        p.pyExpr("2"); // zorder in field 5
-        p.op(']'); // behind=[]
-        p.op('t'); // close seven-field ImSpec tuple
+        p.op('('); p.unicode("yuri"); p.unicode("1l"); p.op('t');
+        p.op(0x89);
+        p.op('N');
+        p.op(']'); p.pyExpr("t21"); p.op('a');
+        p.op('N');
+        p.pyExpr("2");
+        p.op(']');
+        p.op('t');
         p.objectEnd(); p.op('a');
 
         p.objectStart("renpy.ast.Translate");
@@ -704,7 +696,7 @@ label before_main_menu:
         p.fieldText("language", "French");
         p.fieldText("filename", "fixture.rpy"); p.fieldInt("linenumber", 5);
         p.objectEnd();
-        p.op('a'); // a language-specific translation is an alternative and must not run in default language
+        p.op('a');
 
         p.objectStart("renpy.ast.Translate");
         p.shortText("block"); p.op(']');
@@ -717,11 +709,10 @@ label before_main_menu:
         p.fieldNull("language");
         p.fieldText("filename", "fixture.rpy"); p.fieldInt("linenumber", 6);
         p.objectEnd();
-        p.op('a'); // language=None is the original source block and must run inline
+        p.op('a');
         p.objectEnd();
-        p.op('a'); // append Label to top-level statements
+        p.op('a');
 
-        // Compiled init nodes are nested inside Init.block in real RPC2 streams.
         p.objectStart("renpy.ast.Init");
         p.fieldInt("priority", 0);
         p.shortText("block"); p.op(']');
@@ -752,8 +743,6 @@ label before_main_menu:
         p.objectEnd();
         p.objectEnd(); p.op('a');
 
-        // DDLC splash.rpyc may store the image body only as an Image.atl node,
-        // with a None code payload. The importer must still provide a static END CG.
         p.objectStart("renpy.ast.Image");
         p.fieldText("filename", "splash.rpy");
         p.fieldInt("linenumber", 21);
@@ -788,7 +777,6 @@ label before_main_menu:
         p.objectEnd();
         p.objectEnd(); p.op('a');
 
-        // Compiled ATL pair aliases such as anchor (x, y) must be expanded to scalar axes.
         p.objectStart("renpy.ast.Transform");
         p.fieldText("varname", "anchor_transform");
         p.fieldText("filename", "fixture.rpy");
@@ -805,8 +793,6 @@ label before_main_menu:
         p.objectEnd();
         p.objectEnd(); p.op('a');
 
-        // Parameterized ATL: required m/t parameters and a PyExpr default for subpixel.
-        // Its ATL refers to t; runInit must defer it rather than evaluating an unbound name.
         p.objectStart("renpy.ast.Transform");
         p.fieldText("varname", "parameterized_transform");
         p.fieldText("filename", "fixture.rpy");
@@ -833,11 +819,11 @@ label before_main_menu:
         p.objectEnd(); p.op('a');
 
         p.objectEnd();
-        p.op('a'); // append Init to top-level statements
+        p.op('a');
         p.op(0x86); p.op('.');
         byte[] pickle = p.bytes();
         byte[] compressed = deflate(pickle);
-        int offset = 34; // one slot entry + zero terminator
+        int offset = 34;
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         out.write("RENPY RPC2".getBytes(StandardCharsets.US_ASCII));
         le32(out, 1); le32(out, offset); le32(out, compressed.length);
@@ -868,11 +854,11 @@ label before_main_menu:
         void fieldNull(String key) { shortText(key); op('N'); }
         void pyCodeState(String source) {
             op('c'); raw("renpy.ast\nPyCode\n"); op(')'); op(0x81);
-            op('('); op('J'); i32(1);         // PyCode version
-            pyExpr(source);                   // state[1] is the actual PyExpr
-            op('('); op('N'); op('N'); op('N'); op('t'); // compilation metadata
+            op('('); op('J'); i32(1);
+            pyExpr(source);
+            op('('); op('N'); op('N'); op('N'); op('t');
             unicode("eval");
-            op('t'); op('b');                 // (version, source, metadata, mode) -> BUILD
+            op('t'); op('b');
         }
         void pyCodeExecState(String source) {
             op('c'); raw("renpy.ast\nPyCode\n"); op(')'); op(0x81);

@@ -10,7 +10,6 @@ import dev.dokicraft.resources.PngWriter;
 import java.lang.reflect.Field;
 import java.nio.file.*;
 
-/** Step 12.91: Skip, Auto-Forward and the "Your Reality" lyric displayables. */
 public final class Step1291SelfTest {
     private static int passed, failed;
     private static void check(boolean ok, String name) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + name); } }
@@ -104,7 +103,7 @@ public final class Step1291SelfTest {
         VnSession s = session("label start:\n    \"one\"\n    \"two{w}three\"\n    menu:\n        \"go\":\n            pass\n");
         s.newGame();
         settings(s).autoForwardTime = 3f;
-        float x = (1280 - (58 + 42 * 4 + 66 + 12 * 5)) / 2f + 58 + 12 + 42 + 12 + 21;   // the Auto button
+        float x = (1280 - (58 + 42 * 4 + 66 + 12 * 5)) / 2f + 58 + 12 + 42 + 12 + 21;
         s.render(new Step1287SelfTest.Rec(new MemoryProvider("x")), 0.01);
         s.mousePressed(x, 690, 0);
         check(s.isAutoForward() && Boolean.TRUE.equals(s.variables().vars.get("_preferences.afm_enable")),

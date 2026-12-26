@@ -11,7 +11,6 @@ import java.lang.reflect.*;
 import java.nio.file.*;
 import java.util.*;
 
-/** Step 12.88: Act 3 room/intro/waits/restart, stab_6 eyes and blood, console typing, outlines, layer order. */
 public final class Step1288SelfTest {
     private static int passed, failed;
     private static void check(boolean ok, String name) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + name); } }
@@ -73,7 +72,7 @@ label start:
         Step1287SelfTest.Rec r = new Step1287SelfTest.Rec(res);
         DDLCBackgroundRenderer bg = new DDLCBackgroundRenderer();
         Stage st = Stage.fit(1280, 720, 1280, 720);
-        mgr.scene.tick(4 * Math.PI);           // st = 4*pi -> sin(st/8) = 1 -> highlight at its peak
+        mgr.scene.tick(4 * Math.PI);
         bg.render(r, st, mgr.scene);
         check(r.draws.stream().noneMatch(d -> d.contains("/mask.png") || d.contains("/maskb.png")),
                 "raw AnimatedMask textures are never painted over the windows: " + r.draws);

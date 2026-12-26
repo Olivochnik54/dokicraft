@@ -20,18 +20,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * CPU-side TTF glyph atlas shared by dialogue, menu and history rendering.
- * Glyphs are packed into RGBA pages once per (font face, weight, tint). Layout uses
- * GlyphVector positions so fractional advances and kerning are retained.
- */
 public final class TtfGlyphAtlas implements AutoCloseable {
     public static final float BASE_SIZE = 112f;
     public static final int PAGE_SIZE = 1024;
-    /** Each glyph is rasterized at 2x and downsampled once into the atlas. */
     public static final int RASTER_SUPERSAMPLE = 2;
     private static final int PADDING = 14;
-    /** Real-size atlases bake the white alpha glyph at this multiple of the on-screen size. */
     public static final int REAL_SIZE_BAKE = 2;
 
     public record Glyph(int page, int x, int y, int width, int height,
@@ -39,7 +32,6 @@ public final class TtfGlyphAtlas implements AutoCloseable {
     public record Page(BufferedImage image) {}
     public record Placement(Glyph glyph, float x, float y, float advance) {}
 
-    /** Exact source rectangle plus normalized UVs and destination size at a requested scale. */
     public record Region(int x, int y, int width, int height, int pageSize) {
         public float u0() { return x / (float) pageSize; }
         public float v0() { return y / (float) pageSize; }
@@ -81,19 +73,10 @@ public final class TtfGlyphAtlas implements AutoCloseable {
 
     private final Font baseFace;
     private final Font drawFont;
-    /** Pixel size the glyphs are baked at: BASE_SIZE (legacy 112 px atlas) or the real on-screen size. */
     private final float rasterSize;
-    /** 1 for real-size 1x alpha atlases, RASTER_SUPERSAMPLE for the legacy hi-res atlas. */
     private final int ss;
-    /** Real-size atlases add a soft, translucent outer edge so text has no pixel stairs under GL_LINEAR. */
     private final boolean softEdge;
-    /**
-     * Real-size atlases keep ONE white alpha glyph per character, rasterized at 2x (no per-colour copies, no
-     * blur on the fill). The GPU minifies it 2x -> 1x with GL_LINEAR: razor sharp and smooth. Glyph bitmaps are
-     * in 2x pixels; bearings, advances and layout stay in 1x units.
-     */
     private final int bake;
-    /** Common advanceX of every glitch-pool glyph (fixed cell, so glitch text never jitters). */
     private float glitchAdvance;
     private final FontRenderContext context;
     private final float ascent;
@@ -105,7 +88,6 @@ public final class TtfGlyphAtlas implements AutoCloseable {
     private final List<MutablePage> mutablePages = new ArrayList<>();
     private boolean closed;
     private int revision;
-    /** Fixed pool of glitch glyphs baked once at startup (no per-frame baking or atlas re-uploads). */
     public static final int GLITCH_POOL_SIZE = 64;
     private final Glyph[] glitchPool = new Glyph[GLITCH_POOL_SIZE];
 
@@ -113,7 +95,6 @@ public final class TtfGlyphAtlas implements AutoCloseable {
         this(face, bold, italic, tintArgb, 0x00000000, 0f);
     }
 
-    /** Build fill and optional outline into one cached glyph page (no per-character multi-pass draw calls). */
     public TtfGlyphAtlas(Font face, boolean bold, boolean italic, int tintArgb,
                          int outlineArgb, float outlineWidth) {
         if (face == null) throw new IllegalArgumentException("TTF face is required");
@@ -143,11 +124,6 @@ public final class TtfGlyphAtlas implements AutoCloseable {
         bakeGlitchPool();
     }
 
-    /**
-     * Real-size 1x white-alpha atlas: glyphs are baked at {@code pixelSize} = fontSize * windowHeight / 720
-     * (the true on-screen size), with TEXT_ANTIALIAS_ON, fractional metrics and a soft translucent outer edge.
-     * Drawn 1:1 with GL_LINEAR there is no resampling, so text is smooth without pixel stairs.
-     */
     public TtfGlyphAtlas(Font face, boolean bold, boolean italic, float pixelSize) {
         if (face == null) throw new IllegalArgumentException("TTF face is required");
         this.baseFace = face;
@@ -176,14 +152,9 @@ public final class TtfGlyphAtlas implements AutoCloseable {
         bakeGlitchPool();
     }
 
-    /** Faces tried, in order, for a letter the styled face lacks (e.g. Cyrillic in RifficFree-Bold). */
     private static volatile List<Font> fallbackFaces = List.of();
     public static void setFallbackFaces(List<Font> faces) { fallbackFaces = List.copyOf(faces); }
 
-    /**
-     * Cyrillic, Greek and Latin letters plus punctuation are localized text. Everything else (other scripts,
-     * symbols, marks, private use) stays DDLC glitch text, which glitchtext() builds from random code points.
-     */
     private static boolean isTextCodePoint(int cp) {
         if (cp == 0x2116) return true;
         Character.UnicodeScript script = Character.UnicodeScript.of(cp);
@@ -194,7 +165,6 @@ public final class TtfGlyphAtlas implements AutoCloseable {
                 || type == Character.INITIAL_QUOTE_PUNCTUATION || type == Character.FINAL_QUOTE_PUNCTUATION;
     }
 
-    /** {@code primary} when it can draw {@code cp}, else the first fallback face (at the same size and style). */
     public static Font faceFor(Font primary, int cp) {
         if (primary.canDisplay(cp) || !isTextCodePoint(cp)) return primary;
         for (Font face : fallbackFaces) if (face.canDisplay(cp)) return face.deriveFont(primary.getStyle(), primary.getSize2D());
@@ -202,7 +172,6 @@ public final class TtfGlyphAtlas implements AutoCloseable {
         return dialog.canDisplay(cp) ? dialog : primary;
     }
 
-    /** Text split into runs that share one face. */
     public record FaceRun(Font face, String text) {}
     public static List<FaceRun> runs(Font primary, String text) {
         List<FaceRun> out = new ArrayList<>();
@@ -235,10 +204,6 @@ public final class TtfGlyphAtlas implements AutoCloseable {
     private record OutlineKey(Glyph glyph, int radius) {}
     private final Map<OutlineKey, Glyph> outlines = new HashMap<>();
 
-    /**
-     * The glyph's silhouette grown by {@code radius} (layout units), baked once as a single white mask.
-     * Drawing it once gives an outline with no translucent copies stacked on each other.
-     */
     public Glyph outlineGlyph(Glyph glyph, float radius) {
         if (closed || glyph == null || glyph.page() < 0 || glyph.width() <= 0 || glyph.height() <= 0) return null;
         int r = Math.max(1, Math.min(48, Math.round(radius * bake)));
@@ -247,7 +212,6 @@ public final class TtfGlyphAtlas implements AutoCloseable {
         if (cached != null) return cached;
         int pad = r + 1, w = glyph.width() + pad * 2, h = glyph.height() + pad * 2;
         BufferedImage source = mutablePages.get(glyph.page()).image;
-        // 8SSEDT: offset to the nearest inked pixel, two passes.
         int far = 4096;
         int[] ox = new int[w * h], oy = new int[w * h];
         java.util.Arrays.fill(ox, far); java.util.Arrays.fill(oy, far);
@@ -290,7 +254,6 @@ public final class TtfGlyphAtlas implements AutoCloseable {
         if (cx * cx + cy * cy < ox[i] * ox[i] + oy[i] * oy[i]) { ox[i] = cx; oy[i] = cy; }
     }
 
-    /** Uncompressed PNG: the texture is decoded again at once, so deflating it only costs frame time. */
     public static byte[] fastPng(BufferedImage image) throws java.io.IOException {
         var writer = javax.imageio.ImageIO.getImageWritersByFormatName("png").next();
         var bytes = new java.io.ByteArrayOutputStream(image.getWidth() * image.getHeight() * 4 + 4096);
@@ -307,13 +270,10 @@ public final class TtfGlyphAtlas implements AutoCloseable {
     }
 
     public Font font() { return drawFont; }
-    /** Size in pixels at which this atlas's glyph bitmaps and metrics are expressed. */
     public float rasterSize() { return rasterSize; }
     public boolean realSize() { return softEdge; }
-    /** Bitmap pixels per layout unit (2 for real-size atlases; quads must be drawn at 1/bakeScale). */
     public int bakeScale() { return bake; }
     public float glitchAdvance() { return glitchAdvance; }
-    /** One of the GLITCH_POOL_SIZE baked glitch glyphs (all share the same advanceX). */
     public Glyph glitchGlyph(int index) {
         if (glitchPool[0] == null) bakeGlitchPool();
         return glitchPool[Math.floorMod(index, GLITCH_POOL_SIZE)];
@@ -325,12 +285,6 @@ public final class TtfGlyphAtlas implements AutoCloseable {
     public int revision() { return revision; }
     public static int rasterSupersampleFactor() { return RASTER_SUPERSAMPLE; }
 
-    /**
-     * Returns the exact source rectangle for a prewarmed glyph. Pixel coordinates are
-     * intentionally kept alongside normalized UVs: Minecraft's Identifier blit overload
-     * consumes source pixel coordinates, while the TextureView/Sampler overload consumes
-     * normalized UVs. Mixing the two contracts samples only a 1px sliver of the glyph.
-     */
     public Region region(Glyph glyph) {
         if (glyph == null || glyph.page() < 0 || glyph.width() <= 0 || glyph.height() <= 0)
             throw new IllegalArgumentException("Glyph has no atlas region");
@@ -342,9 +296,8 @@ public final class TtfGlyphAtlas implements AutoCloseable {
         return Collections.unmodifiableList(result);
     }
 
-    /** A code point the font cannot draw, a combining mark, or a private-use/control symbol = glitch text. */
     private boolean isGlitchCodePoint(int cp) {
-        if (cp < 0x80) return false;     // all ASCII (0x20..0x7E, 'O' included) is ordinary text, never glitch
+        if (cp < 0x80) return false;
         int type = Character.getType(cp);
         if (type == Character.NON_SPACING_MARK || type == Character.ENCLOSING_MARK
                 || type == Character.COMBINING_SPACING_MARK || type == Character.PRIVATE_USE
@@ -376,7 +329,6 @@ public final class TtfGlyphAtlas implements AutoCloseable {
     public List<Placement> layout(String text) {
         if (closed || text == null || text.isEmpty()) return List.of();
         if (!hasGlitchCodePoints(text)) return layoutPlain(text, 0f);
-        // Normal runs keep GlyphVector kerning; glitch code points map onto the baked pool.
         List<Placement> result = new ArrayList<>(text.length());
         StringBuilder run = new StringBuilder();
         float x = 0f;
@@ -410,7 +362,6 @@ public final class TtfGlyphAtlas implements AutoCloseable {
                 Glyph glyph;
                 if (part.face().equals(drawFont)) {
                     glyph = glyphs.get(code);
-                    // Compact startup atlas: non-ASCII glyphs are rasterized on first use.
                     if (glyph == null) glyph = ensureGlyph(code);
                 } else glyph = fallbackFaceGlyph(part.face(), code);
                 var position = run.getGlyphPosition(i);
@@ -448,15 +399,14 @@ public final class TtfGlyphAtlas implements AutoCloseable {
         return width;
     }
 
-    /** Bakes exactly GLITCH_POOL_SIZE glitch glyphs (blocks, shades, symbols) once, up front. */
     private void bakeGlitchPool() {
         List<Integer> candidates = new ArrayList<>();
-        for (int cp = 0x2580; cp <= 0x259F; cp++) candidates.add(cp);          // block elements
-        for (int cp = 0x25A0; cp <= 0x25BF; cp++) candidates.add(cp);          // geometric shapes
+        for (int cp = 0x2580; cp <= 0x259F; cp++) candidates.add(cp);
+        for (int cp = 0x25A0; cp <= 0x25BF; cp++) candidates.add(cp);
         for (char c : "!@#$%^&*()?<>/\\|~[]{}=+;:0123456789".toCharArray()) candidates.add((int) c);
         Font fallback = new Font(Font.DIALOG, drawFont.getStyle(), Math.round(rasterSize)).deriveFont(rasterSize);
         int filled = 0;
-        glitchAdvance = rasterSize * 0.62f;      // one fixed advanceX for all 64 glitch glyphs
+        glitchAdvance = rasterSize * 0.62f;
         for (int cp : candidates) {
             if (filled >= GLITCH_POOL_SIZE) break;
             Font source = drawFont.canDisplay(cp) ? drawFont : fallback.canDisplay(cp) ? fallback : null;
@@ -464,24 +414,17 @@ public final class TtfGlyphAtlas implements AutoCloseable {
             GlyphVector vector = source.createGlyphVector(context, new String(Character.toChars(cp)));
             if (vector.getNumGlyphs() == 0) continue;
             Glyph baked = rasterizeGlyph(source, vector.getGlyphCode(0));
-            // Centre the bitmap inside the fixed cell and give every glitch glyph the same advanceX.
             glitchPool[filled++] = new Glyph(baked.page(), baked.x(), baked.y(), baked.width(), baked.height(),
                     (glitchAdvance - baked.width() / (float) bake) * 0.5f, baked.bearingY(), glitchAdvance);
         }
-        // Extremely small fonts: repeat what exists so the pool is always full.
         for (int i = filled; i < GLITCH_POOL_SIZE; i++) glitchPool[i] = filled > 0 ? glitchPool[i % filled] : null;
     }
 
     private void preloadCommonGlyphs() {
-        // Keep startup warm-up deliberately compact. Latin ASCII includes digits,
-        // punctuation and the glyphs used by the Team Salvato disclaimer.
         LinkedHashSet<Integer> compact = new LinkedHashSet<>();
-        addRange(compact, 32, 126);       // ASCII letters, digits and punctuation
-        addRange(compact, 0x2000, 0x206F); // compact general punctuation block
+        addRange(compact, 32, 126);
+        addRange(compact, 0x2000, 0x206F);
         for (int cp : compact) {
-            // Printable ASCII is baked unconditionally, even when canDisplay() says no: such a code point
-            // resolves to the font's missing-glyph code, and baking that lazily during the first frame
-            // would re-upload the atlas while earlier glyphs of the same frame were already queued.
             boolean ascii = cp >= 0x20 && cp <= 0x7E;
             if (!ascii && !drawFont.canDisplay(cp)) continue;
             GlyphVector vector = drawFont.createGlyphVector(context, new String(Character.toChars(cp)));
@@ -492,10 +435,9 @@ public final class TtfGlyphAtlas implements AutoCloseable {
         }
         int replacement = drawFont.createGlyphVector(context, "?").getGlyphCode(0);
         ensureGlyph(replacement);
-        ensureGlyph(0);   // the font's .notdef glyph, so no stray code point ever bakes mid-frame
+        ensureGlyph(0);
     }
 
-    /** True when every printable ASCII character (0x20..0x7E, including 'O') already has its glyph baked. */
     public boolean asciiWarm() {
         for (int cp = 0x20; cp <= 0x7E; cp++) {
             GlyphVector vector = drawFont.createGlyphVector(context, new String(Character.toChars(cp)));
@@ -516,7 +458,6 @@ public final class TtfGlyphAtlas implements AutoCloseable {
         return baked;
     }
 
-    /** Rasterizes one glyph of {@code font} into the atlas without registering it under a glyph code. */
     private Glyph rasterizeGlyph(Font font, int glyphCode) {
         GlyphVector vector = font.createGlyphVector(context, new int[]{glyphCode});
         Shape glyphShape = vector.getGlyphOutline(0);
@@ -544,11 +485,7 @@ public final class TtfGlyphAtlas implements AutoCloseable {
         if (position == null) {
             return new Glyph(-1, 0, 0, 0, 0, (float) bounds.getX(), (float) bounds.getY(), advance);
         }
-        // Rasterize the glyph and its outline into a 2x scratch image, then reduce
-        // exactly once with bicubic filtering. Metrics/bearings/advance remain in
-        // BASE_SIZE coordinates, so text layout is unchanged by the higher quality.
         if (softEdge) {
-            // One plain white alpha fill at 2x: no rim, no blur, no colour. Copied 1:1 into the page.
             BufferedImage mask = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
             Graphics2D mg = mask.createGraphics();
             try {
@@ -577,12 +514,10 @@ public final class TtfGlyphAtlas implements AutoCloseable {
                     .createTransformedShape(glyphShape);
             if (outlineWidth > 0.001f && ((outlineArgb >>> 24) & 255) > 0) {
                 high.setColor(new Color(outlineArgb, true));
-                // The Graphics2D scale also doubles this stroke in the hi-res buffer.
                 high.setStroke(new BasicStroke(outlineWidth, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 high.draw(placedGlyph);
             }
             if (softEdge) {
-                // Soft, semi-transparent rim just outside the glyph edge (coverage ramp ~1.2 px).
                 high.setColor(new Color(1f, 1f, 1f, 0.28f));
                 high.setStroke(new BasicStroke(1.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 high.draw(placedGlyph);

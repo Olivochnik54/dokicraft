@@ -20,24 +20,14 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.function.Consumer;
 
-/**
- * Фасад движка визуальной новеллы: владеет парсером, интерпретатором, сценой, диалогом, меню, аудио и сохранениями.
- * Не зависит от Minecraft: платформа передаёт RenderBackend, AudioBackend и события ввода.
- */
 public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider, AutoCloseable {
     public interface Host {
         void quit();
-        /** Move the real platform cursor in GUI-space coordinates; headless hosts may ignore it. */
         default void setMousePosition(double guiX, double guiY) { }
-        /** Return from the release setup screen to the vanilla Minecraft title screen. */
         default void playMinecraft() { }
-        /** Dismiss the VN screen and give input/ticks back to the current Minecraft world. */
         default void returnToMinecraftWorld() { playMinecraft(); }
-        /** Live Minecraft window mode used by the DDLC Settings Display group. */
         default boolean isFullscreen() { return false; }
-        /** Apply the Display group's selected window mode. */
         default void setFullscreen(boolean fullscreen) { }
-        /** Current key bound to the Minecraft <-> DDLC switch, as shown to the player. */
         default String toggleKeyLabel() { return "O"; }
     }
     public enum Mode { MENU, GAME, GAME_MENU }
@@ -64,10 +54,8 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     private final DDLCPoemReadingRenderer poemReadingRenderer = new DDLCPoemReadingRenderer();
     private final DDLCGameHistory historyRenderer = new DDLCGameHistory();
     private boolean historyOpen;
-    /** Whether the History page was opened from the pause/settings game-menu context. */
     private boolean historyReturnToGameMenu;
     private int quickMenuHover = -1;
-    /** Ren'Py-style UI hide toggle (right mouse / H), affecting textbox and quick-menu only. */
     private boolean interfaceHidden;
     private boolean autoMode;
     private double autoAdvanceTimer;
@@ -86,47 +74,35 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     private static final float CALL_SCREEN_BUTTON_H = 54f;
 
     private Mode mode = Mode.MENU;
-    /** The scene/interpreter stay untouched while Minecraft owns the screen; audio is paused in-place. */
     private boolean suspendedToMinecraft;
     private boolean initialMenuMusicStarted;
     private final List<String> startupLabels = new ArrayList<>();
     private int startupLabelIndex;
     private boolean startupLabelsActive;
-    /** Seconds the startup labels have waited on a pause nobody can end (Act 4 white-screen guard). */
     private double startupStall;
     private boolean startupPresentationReady;
     private boolean startupOverride;
     private String startupOverrideTarget;
-    /** True once startup has entered DDLC's permanent quick-ending route. */
     private boolean quickEndingActive;
-    /** Prevents shutdown autosave from recreating persistent.json after an explicit unlink_persistent(). */
     private boolean persistentUnlinked;
     private Interaction current;
     private String introReplayLabel;
     private double pauseTimer; private boolean skipping; private double skipAccum;
-    /** Temporary true value exposed to Ren'Py while Act 3's Monika skip guard executes. */
     private boolean skipProbeActive;
     private boolean skipProbeAdvanceInProgress;
     private Stage stage = Stage.fit(1280, 720, 1280, 720);
-    /** Last pointer position in the Ren'Py virtual 1280x720 canvas. */
     private double mouseVirtualX = 640.0;
     private double mouseVirtualY = 360.0;
     private String loadError;
-    /** Static reference audit runs once after the initial local script import/init. */
     private boolean auditUnregisteredComplete;
     private final Map<Integer, DDLCMenu.SlotInfo> slotCache = new HashMap<>();
     private final MemoryProvider thumbnailResources = new MemoryProvider("slot-thumbnails");
-    /** Writable, per-DokiCraft copies of DDLC's character files. */
     private Path characterWorkspace;
-    /** Read-only canonical .chr source folder beside the user's local DDLC game/ directory. */
     private Path originalCharacterDirectory;
-    /** True when a physical characters/ folder existed in the local DDLC install at startup. */
     private boolean originalCharacterDirectoryPresentAtStartup;
-    /** Ren'Py rollback compatibility state; the current engine does not expose a user rollback stack. */
     private boolean rollbackBlocked;
     private boolean rollbackFixed;
     private boolean retainAfterLoadRequested;
-    /** Store snapshot taken at retain_after_load(); changed values are overlaid on the next loaded save. */
     private Map<String, Object> retainAfterLoadBaseline;
     private Object rollbackCheckpointData;
     private boolean rollbackCheckpointKeepsHistory;
@@ -137,7 +113,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         this(cfg, dataDir, packDir, audioBackend, host, log, false);
     }
 
-    /** Strict release constructor: a playable client requires a valid local DDLC RPA archive. */
     public VnSession(DokiConfig cfg, Path dataDir, Path packDir, AudioBackend audioBackend, Host host,
                      Consumer<String> log, boolean requireLocalRpa) {
         this.cfg = cfg; this.host = host; this.log = log; this.audioBackend = audioBackend;
@@ -151,10 +126,8 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         ddlcFound = rr.validRpaFound();
         ddlcFoundPath = rr.gameDir() == null ? "" : rr.gameDir().toString();
         onboardingStore = new OnboardingStore(dataDir);
-        // Only the strict release client (the Fabric mod) shows first-run onboarding.
         onboardingActive = requireLocalRpa && !onboardingStore.done();
         resources = rr.provider();
-        // In-memory layer that serves slot thumbnails to the same texture cache as every other resource.
         if (resources instanceof CompositeProvider composite) composite.providers().add(0, thumbnailResources);
         rr.notes().forEach(log);
         initializeRenPyConfig(rr.gameDir(), dataDir, packDir);
@@ -184,7 +157,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         menu = new DDLCMenu(this, this, settings);
         menu.setOriginalButtonSet(requireLocalRpa);
         menu.setStatus(rr.ddlcFound() ? "" : "Test assets only — set ddlcPath in config/dokicraft.json to connect a local copy");
-        if (rr.ddlcFound()) {                    // локальный индекс найденных loose-файлов и ресурсов из RPA
+        if (rr.ddlcFound()) {
             try { ResourceIndexReport.write(resources, dataDir.resolve("resource-index.txt")); log.accept("Resource index written: " + dataDir.resolve("resource-index.txt")); }
             catch (IOException e) { log.accept("Cannot write resource index: " + e.getMessage()); }
         }
@@ -212,8 +185,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
 
         vars.restorePersistent(storage.loadPersistent());
         long initialPlaythrough = numberValue(vars.persistent.map.get("playthrough"), 0L);
-        // The broken Sayori portrait is exclusive to Act 2. Playthrough 3 is
-        // the restored Act 4 menu: all three club members return, Monika is absent.
         menu.setActTwo(initialPlaythrough == 1L);
         menu.setMonikaVisible(initialPlaythrough != 3L);
         menu.setGlitchNewGame(initialPlaythrough == 1L);
@@ -223,7 +194,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         vars.registerFunction("renpy.notify", (a, k) -> { log.accept("[notify] " + Py.str(a.get(0))); return null; });
         vars.registerFunction("renpy.hide", (a, k) -> { hideRenPyDisplayable("renpy.hide", a, k); return null; });
         vars.registerFunction("renpy.show", (a, k) -> { showRenPyDisplayable(a, k); return null; });
-        // Some DDLC compatibility helpers use hide_screen() for the same legacy page tag.
         vars.registerFunction("renpy.hide_screen", (a, k) -> { hideRenPyDisplayable("renpy.hide_screen", a, k); return null; });
         vars.registerFunction("renpy.unlink_save", (a, k) -> {
             Object[] values = bindRenPyAudioArgs("renpy.unlink_save", a, k,
@@ -232,8 +202,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             slotCache.remove(slot);
             return null;
         });
-        // Keep persistent deletion registered beside the other save APIs on the same
-        // live `renpy` module, before any splash/startup Python statement can execute.
         registerRenPyPersistentApi();
         vars.registerFunction("renpy.pause", (a, k) -> {
             Object[] values = bindRenPyAudioArgs("renpy.pause", a, k,
@@ -243,12 +211,8 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             if (!Double.isFinite(delay))
                 throw new RenPyException("ValueError: renpy.pause() delay must be a finite number or None");
             vars.requestPause(delay, Py.truthy(values[1]));
-            // predict and modal are accepted for Ren'Py call compatibility. The host
-            // currently renders one modal VN layer, so no additional policy is needed.
             return null;
         });
-        // DDLC uses renpy.music.get_playing() to inspect the currently active track
-        // while selecting poem-response music. Return the actual DokiCraft mixer state.
         vars.registerFunction("renpy.music.get_playing", (a, k) -> {
             if (a.size() > 1 || (k.size() > 1) || (!k.isEmpty() && !k.containsKey("channel")))
                 throw new RenPyException("TypeError: get_playing() accepts an optional channel argument");
@@ -266,18 +230,12 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             return audio.getPos(Py.str(channel));
         });
         installRenPyAudioApi();
-        // Legacy Python helpers used by poem/splash scripts. `renpy.play` defaults
-        // to the sound channel but honours an explicit channel in its arguments.
         registerRenPyAndExports("play", (a, k) -> {
             playRenPyAudio("sound", false, a, k);
             return null;
         });
         registerRenPyAndExports("scene", (a, k) -> {
             if (a.size() > 1) throw new RenPyException("TypeError: renpy.scene() accepts one layer argument");
-            // Native Ren'Py signature is scene(layer='master'): it clears that
-            // layer. DokiCraft has one master layer, so a positional layer or no
-            // arguments restores the solid black scene. The optional `image` name
-            // is a DokiCraft extension used by a few local tooling scripts.
             Object image = k.containsKey("image") ? k.get("image") : k.get("name");
             if (!a.isEmpty() && !"master".equalsIgnoreCase(Py.str(a.get(0)))) image = a.get(0);
             Object atValue = k.get("at_list");
@@ -288,9 +246,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         installRenPyDisplayApi();
         installRenPyDisplayMenuApi();
         installRenPyCallScreenApi();
-        // Legacy DDLC poem presentation calls the procedural Ren'Py UI API from
-        // showpoem(). Keep its content from the active Python function scope and
-        // request a cooperative click wait after the current Python block finishes.
         vars.registerFunction("renpy.ui.interact", (a, k) -> {
             capturePoemPageFromPythonScope();
             vars.requestUserInteraction();
@@ -306,8 +261,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             boolean fast = Py.truthy(values[1]);
             return storage.listSavedGames(regexp, fast);
         });
-        // DDLC calls this after recording viewed CGs and other persistent progression flags.
-        // Save immediately to the writable DokiCraft data directory; never touch the original game.
         vars.registerFunction("renpy.save_persistent", (a, k) -> {
             if (!a.isEmpty() || !k.isEmpty())
                 throw new RenPyException("TypeError: renpy.save_persistent() takes no arguments");
@@ -315,16 +268,11 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             return null;
         });
         registerRenPyPersistentApi();
-        // DDLC probes `renpy.loadable("firstrun")` to decide whether persistent
-        // initialization has already happened. Resolve that name against DokiCraft's
-        // private saves marker, never the loose `game/firstrun` from the original install.
         vars.registerFunction("renpy.loadable", (a, k) -> {
             if (a.size() != 1 || !k.isEmpty())
                 throw new RenPyException("TypeError: renpy.loadable() expects exactly one path");
             return isRenPyResourceLoadable(Py.str(a.get(0)));
         });
-        // Ren'Py's renpy.jump() is a script control-flow operation, including when
-        // invoked from a Python try/except block (as DDLC does in script-ch0.rpy).
         vars.registerFunction("renpy.jump", (a, k) -> {
             if (a.size() != 1)
                 throw new RenPyException("TypeError: renpy.jump() expects exactly one label argument");
@@ -333,18 +281,10 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             throw new RenPyJumpSignal(label);
         });
         installRenPyDisplayContextApis();
-        // Translation mods (rus.rpa ...) call layout.is_rtl() and read _preferences.language.
         vars.vars.putIfAbsent("layout", new LayoutCompat());
         if (!vars.vars.containsKey("_preferences.language")) vars.vars.put("_preferences.language", null);
-        // DDLC's poem-word initialization reads a text resource with:
-        // `with renpy.file("poemwords.txt") as wordfile: for line in wordfile`.
-        // Expose only files already present in the user's local DDLC resource provider.
         vars.registerFunction("renpy.file", (a, k) -> openRenPyFile(a, k));
-        // Python's built-in open() is sandboxed: all writes and character-file access
-        // resolve inside .minecraft/dokicraft, never the source DDLC installation.
         vars.registerFunction("open", (a, k) -> openSandboxFile(a, k));
-        // DDLC's delete_character() and later story scripts use os.remove/os.unlink.
-        // Both are bound to exactly the same private path resolver as builtins.open.
         PyCallable sandboxRemove = (a, k) -> removeSandboxFile(a, k);
         vars.registerFunction("os.remove", sandboxRemove);
         vars.registerFunction("os.unlink", sandboxRemove);
@@ -365,7 +305,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
 
     private record ResolvedAudio(String file, Boolean loopOverride, double startAtSeconds, double loopStartSeconds) {}
 
-    /** Registers the reset API on the live Ren'Py module namespace used by the game runtime. */
     private void registerRenPyPersistentApi() {
         PyCallable unlink = (a, k) -> {
             if (!a.isEmpty() || !k.isEmpty())
@@ -380,20 +319,16 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             }
             return null;
         };
-        // The ordinary module map mirrors unlink_save/hide/show, while the reserved
-        // registration prevents init/local assignments from shadowing this engine API.
         vars.registerFunction("renpy.unlink_persistent", unlink);
         vars.registerRuntimeFunction("renpy.unlink_persistent", unlink);
         vars.registerFunction("renpy.exports.unlink_persistent", unlink);
         vars.registerRuntimeFunction("renpy.exports.unlink_persistent", unlink);
-        // DDLC's splash reset code imports the lower-level save location helper.
         vars.registerFunction("renpy.loadsave.location.unlink_persistent", unlink);
         vars.registerRuntimeFunction("renpy.loadsave.location.unlink_persistent", unlink);
         vars.registerFunction("renpy.loadsave.unlink_persistent", unlink);
         vars.registerRuntimeFunction("renpy.loadsave.unlink_persistent", unlink);
     }
 
-    /** Physical framebuffer size reported by the last render pass (renpy.get_physical_size). */
     private int physicalWidth = 1280, physicalHeight = 720;
     private String currentScreenName;
 
@@ -407,11 +342,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         return render;
     }
 
-    /**
-     * Display-context helpers used by DDLC's custom displayables and Act 2-4 scripts. The VN host
-     * redraws every frame, so redraw/render are deliberately light-weight: they return inert objects
-     * rather than failing the script.
-     */
     private void installRenPyDisplayContextApis() {
         PyCallable renderCtor = (a, k) -> {
             int w = a.size() > 0 && a.get(0) instanceof Number n ? n.intValue() : physicalWidth;
@@ -420,7 +350,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         };
         registerRenPyModuleOnly("Render", renderCtor);
         registerRenPyModuleOnly("render", (a, k) -> {
-            // renpy.render(displayable, width, height, st, at)
             int w = a.size() > 1 && a.get(1) instanceof Number n ? n.intValue() : physicalWidth;
             int h = a.size() > 2 && a.get(2) instanceof Number n ? n.intValue() : physicalHeight;
             return renderStub(Math.max(0, w), Math.max(0, h));
@@ -458,7 +387,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         });
     }
 
-    /** Installs Act 3/4 rollback, restart, quit, autosave and filesystem compatibility APIs. */
     private void installRenPyControlApis() {
         PyCallable context = (a, k) -> { requireNoArgs("renpy.context", a, k); return renpyContext; };
         PyCallable isSkipping = (a, k) -> {
@@ -468,10 +396,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         };
         registerRenPyAndExports("is_skipping", isSkipping);
 
-        // Ren'Py's _window_hide/_window_show are callable from compiled scripts
-        // through renpy, renpy.exports, and the global store. Their transition
-        // parameter is accepted for API compatibility; the VN host currently
-        // changes textbox/namebox visibility as a single UI layer.
         PyCallable windowHide = (a, k) -> {
             Object[] values = bindRenPyAudioArgs("_window_hide", a, k,
                     new String[]{"trans", "auto"}, new Object[]{null, Boolean.FALSE}, 0);
@@ -582,16 +506,10 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         registerRenPyAndExports("quit", quitAction);
     }
 
-    /** There is no retained-screen cache yet; keep the Ren'Py call safe and explicit. */
     private void clearRetainedScreens() {
         log.accept("[compat] renpy.clear_retain(): no retained-screen cache is active");
     }
 
-    /**
-     * DDLC's Act 3 splash restores the Act 2 call stack and may then autoload the
-     * yuri_kill_3 continuation. Once playthrough 2 is active, that continuation is
-     * intentionally replaced by the Monika-room entry point (ch30_main).
-     */
     private String redirectAct3AutoloadJump(String requestedLabel) {
         if (introReplayLabel != null && "ch30_loop".equals(requestedLabel)) {
             String replay = introReplayLabel;
@@ -611,18 +529,12 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         return "ch30_main";
     }
 
-    /** Reads one of the documented restart options while tolerating unknown extras. */
     private static Object restartArgument(List<Object> args, Map<String, Object> kwargs,
                                           int positionalIndex, String keyword) {
         return kwargs.containsKey(keyword) ? kwargs.get(keyword)
                 : args.size() > positionalIndex ? args.get(positionalIndex) : null;
     }
 
-    /**
-     * `label` and `target` are aliases used by script packs with different Ren'Py
-     * compatibility layers. Prefer an explicit label, then fall back to target.
-     * The positional layout follows (transition, label, target, save).
-     */
     private static String restartTargetLabel(List<Object> args, Map<String, Object> kwargs) {
         Object raw = restartArgument(args, kwargs, 1, "label");
         String label = raw == null ? "" : Py.str(raw).trim();
@@ -633,7 +545,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         return label.isEmpty() || label.equals("None") ? null : label;
     }
 
-    /** Registers renpy.NAME and renpy.exports.NAME only (no plain store alias, e.g. no global `render`). */
     private void registerRenPyModuleOnly(String name, PyCallable callable) {
         vars.registerRuntimeFunction("renpy." + name, callable);
         vars.registerRuntimeFunction("renpy.exports." + name, callable);
@@ -644,8 +555,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     private void registerRenPyAndExports(String name, PyCallable callable) {
         vars.registerRuntimeFunction("renpy." + name, callable);
         vars.registerRuntimeFunction("renpy.exports." + name, callable);
-        // Compiled DDLC Python sometimes imports these helpers into the global store
-        // namespace. Keep the module aliases and plain store names backed by one callback.
         vars.registerFunction(name, callable);
         vars.registerFunction("store." + name, callable);
         vars.registerFunction("renpy.store." + name, callable);
@@ -674,7 +583,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         }
     }
 
-    /** Detects physical .chr deletion in the user's original DDLC install without writing to it. */
     private String characterNameFromRequest(String requested) {
         if (requested == null) return null;
         String normalized = requested.replace('\\', '/').trim();
@@ -708,9 +616,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         if (characterWorkspace == null || !isCanonicalCharacterName(name)) return false;
         Path privateCopy = characterWorkspace.resolve(name).normalize();
         if (!privateCopy.startsWith(characterWorkspace) || !Files.isRegularFile(privateCopy)) return false;
-        // If a real characters/ directory existed at launch, its current state is authoritative
-        // too. Removing monika.chr in the actual DDLC install is therefore visible immediately,
-        // while all reads/writes remain confined to DokiCraft's private copy.
         if (originalCharacterDirectory != null
                 && (originalCharacterDirectoryPresentAtStartup || Files.isDirectory(originalCharacterDirectory))) {
             Path original = originalCharacterDirectory.resolve(name).normalize();
@@ -750,17 +655,10 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         vars.registerFunction("os.path.isdir", isDir);
     }
 
-    // ------------------------------------------------------------ RigMouse (screen rigged_choice)
     private boolean riggedMenu;
     private double rigTimer;
-    private static final double RIG_INTERVAL = 1.0 / 30.0;     // Timer(1.0/30.0, repeat=True, action=Function(RigMouse))
+    private static final double RIG_INTERVAL = 1.0 / 30.0;
 
-    /**
-     * The Act 2 menu whose every answer reads the same name (11 x "Monika") uses screen rigged_choice, which pulls
-     * the cursor to the middle of the screen every 1/30 s. A menu is treated as rigged when all captions are equal
-     * (and there are several), or the script defines RigMouse and the menu is the 11-choice one.
-     */
-    /** Only the Act 2 "Natsuki. / Yuri. / Monika." choice is rigged; the 11 "Monika" answers are a plain menu. */
     private static boolean isRiggedMenu(List<String> choices) {
         return choices.equals(List.of("Natsuki.", "Yuri.", "Monika."));
     }
@@ -769,7 +667,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         try { return vars.vars.get("RigMouse") instanceof PyCallable; } catch (RuntimeException ex) { return false; }
     }
 
-    /** Runs the script's RigMouse() at 30 Hz (or its native equivalent) while the rigged menu is open. */
     private void updateRigMouse(double dt) {
         rigTimer -= dt;
         int guard = 0;
@@ -781,10 +678,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
 
     private boolean rigLogged;
 
-    /**
-     * screens.rpy RigMouse(): 10 % of the way to (640, 345) while the pointer is above it. Done natively so that
-     * it cannot be lost inside the script's `renpy.display.draw` calls.
-     */
     private void rigMouseStep() {
         double targetX = 640.0, targetY = 345.0;
         boolean pull = mouseVirtualY < targetY;
@@ -802,7 +695,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         }
     }
 
-    /** Installs Ren'Py's virtual-canvas mouse API for scripts that steer the pointer. */
     private void installRenPyDisplayApi() {
         PyCallable setMouse = (a, k) -> {
             Object[] values = bindRenPyAudioArgs("renpy.display.set_mouse_pos", a, k,
@@ -821,8 +713,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                 throw new RenPyException("TypeError: renpy.display.get_mouse_pos() takes no arguments");
             return List.of(mouseVirtualX, mouseVirtualY);
         };
-        // Both the public display module and Ren'Py 6.99's legacy draw module
-        // expose pointer helpers. Keep one source of truth for virtual coordinates.
         vars.registerRuntimeFunction("renpy.display.set_mouse_pos", setMouse);
         vars.registerRuntimeFunction("renpy.display.get_mouse_pos", getMouse);
         vars.registerRuntimeFunction("renpy.display.draw.set_mouse_pos", setMouse);
@@ -840,7 +730,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     }
 
 
-    /** Installs Ren'Py's script-driven choice API on both public compatibility paths. */
     private void installRenPyDisplayMenuApi() {
         PyCallable displayMenu = (args, kwargs) -> {
             if (args.size() > 3)
@@ -853,14 +742,9 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             Object interact = args.size() > 1 ? args.get(1) : kwargs.getOrDefault("interact", Boolean.TRUE);
             if (args.size() > 1 && kwargs.containsKey("interact"))
                 throw new RenPyException("TypeError: renpy.display_menu() got multiple values for argument 'interact'");
-            // Ren'Py's screen and extra keyword arguments are presentation hints. The
-            // native DokiCraft choice layer preserves the provided captions/values.
             if (!Py.truthy(interact)) return null;
             if (interp == null)
                 throw new RenPyException("renpy.display_menu() cannot interact before the script interpreter is ready");
-            // Positional argument 3 is `screen` (normally "choice"), not a caption.
-            // Caption headers are not part of Ren'Py's display_menu signature; extra
-            // presentation kwargs are accepted for compatibility and ignored here.
             Object screen = kwargs.get("screen");
             interp.setDisplayMenuScreen(screen == null ? null : Py.str(screen));
             return interp.displayMenu(items, null);
@@ -878,7 +762,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         vars.registerRuntimeFunction("renpy.exports.display_menu", displayMenu);
     }
 
-    /** Installs cooperative renpy.call_screen() on both documented public namespaces. */
     private void installRenPyCallScreenApi() {
         PyCallable callScreen = (args, kwargs) -> {
             Object screenValue = !args.isEmpty() ? args.get(0)
@@ -899,7 +782,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         vars.registerRuntimeFunction("renpy.exports.call_screen", callScreen);
     }
 
-    /** Installs the script-callable music/sound API against this session's live mixer. */
     private void installRenPyAudioApi() {
         vars.registerFunction("renpy.music.play", (a, k) -> { playRenPyAudio("music", false, a, k); return null; });
         vars.registerFunction("renpy.music.queue", (a, k) -> { playRenPyAudio("music", true, a, k); return null; });
@@ -943,11 +825,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         boolean tight = queued ? Py.truthy(values[5]) : Py.truthy(values[6]);
         boolean ifChanged = !queued && Py.truthy(values[7]);
         double relativeVolume = Py.dbl(values[queued ? 6 : 8]);
-        // synchro_start and tight are accepted for Ren'Py compatibility. The current
-        // backend has no sample-clock synchronization/tight-loop support, so they are
-        // intentionally treated as hints rather than causing an API failure.
         if (synchroStart || tight) {
-            // Deliberately no-op until the audio backend exposes synchronized starts/tight loops.
         }
         configureRenPyAudioChannel(api, channel);
 
@@ -986,7 +864,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                     if (configuredLoop instanceof Boolean loop) return loop;
                 }
             } catch (RuntimeException ignored) {
-                // Unregistered music channels use Ren'Py's normal looping default.
             }
             return true;
         }
@@ -1042,7 +919,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                     if (configuredMixer != null) mixer = Py.str(configuredMixer);
                 }
             } catch (RuntimeException ignored) {
-                // A channel without metadata uses the normal music mixer.
             }
         }
         audio.setChannelMixer(channel, mixer);
@@ -1080,7 +956,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                             double parsed = Double.parseDouble(tokens[++tokenIndex]);
                             if (Double.isFinite(parsed)) startAtSeconds = Math.max(0.0, parsed);
                         } catch (NumberFormatException ignored) {
-                            // Invalid <from ...> metadata is ignored instead of becoming a resource path.
                         }
                     }
                 }
@@ -1104,8 +979,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             for (int i = 0; i < parameters.length; i++) {
                 if (parameters[i].equals(entry.getKey())) { index = i; break; }
             }
-            // Older DDLC helper code sometimes calls the first argument filename=,
-            // while current Ren'Py documents it as filenames= (which also accepts lists).
             if (index < 0 && entry.getKey().equals("filename")
                     && parameters.length > 0 && parameters[0].equals("filenames")) index = 0;
             if (index < 0)
@@ -1121,19 +994,15 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         return values;
     }
 
-    /** Implements renpy.hide(name, layer=None) against DokiCraft's single master scene layer. */
     private void hideRenPyDisplayable(String function, List<Object> positional, Map<String, Object> named) {
         Object[] values = bindRenPyAudioArgs(function, positional, named,
                 new String[]{"name", "layer"}, new Object[]{null, null}, 1);
         String tag = renPyImageTag(values[0]);
         sceneMgr.hide(tag);
-        // The procedural poem reader is a UI overlay rather than a scene sprite.
-        // Treat its legacy image/screen tag as a hide request for that overlay too.
         if (tag.equalsIgnoreCase("poem") || tag.equalsIgnoreCase("poem_page")
                 || tag.equalsIgnoreCase("poempage")) poemPage = null;
     }
 
-    /** Implements the procedural Python API equivalent of an AST Show node. */
     private void showRenPyDisplayable(List<Object> positional, Map<String, Object> named) {
         Object[] values = bindRenPyAudioArgs("renpy.show", positional, named,
                 new String[]{"name", "at_list", "layer", "what", "zorder", "tag", "behind"},
@@ -1144,15 +1013,11 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         String tag = values[5] == null ? renPyImageTag(values[0]) : renPyImageTag(values[5]);
         List<String> at = renPyTransformNames(values[1]);
         Integer zorder = values[4] == null ? 0 : (int) Math.round(Py.dbl(values[4]));
-        // The current DokiCraft scene graph has one master layer. Accept the documented
-        // layer argument for source compatibility while keeping all displayables there.
         if (values[2] != null && !Py.str(values[2]).equals("master")) {
             log.accept("renpy.show(): layer '" + Py.str(values[2]) + "' mapped to the master layer");
         }
         if (values[3] != null) sceneMgr.showExpression(values[3], tag, at, zorder);
         else sceneMgr.show(imageName, tag, at, zorder);
-        // `behind` participates in Ren'Py's layer ordering. Honour the common case by
-        // moving the new sprite just behind the first named existing sprite.
         if (values[6] instanceof Iterable<?> behind) {
             for (Object item : behind) {
                 Sprite target = sceneMgr.scene.find(renPyImageTag(item));
@@ -1212,15 +1077,11 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     private void capturePoemPageFromPythonScope() {
         String title = optionalPythonString("poem.title");
         String text = optionalPythonString("poem.text");
-        // showpoem() leaves `poem` in the store, and every later $ pause() also ends in ui.interact().
-        // Only showpoem itself (label or Python function) may open the sheet.
         boolean showingPoem = vars.hasLocal("poem") || interp != null && interp.runningInLabelPrefix("showpoem");
         if (interp != null && interp.runningInLabelPrefix("poem_special") || !showingPoem) {
             poemPage = null;
             return;
         }
-        // A non-poem ui.interact() is still a valid indefinite click wait, but only
-        // create the static poem sheet when the expected poem object is in scope.
         if (title.isBlank() && text.isBlank()) {
             poemPage = null;
             return;
@@ -1233,7 +1094,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         boolean showHint = playthrough == 0L && chapter <= 0L
                 && !Boolean.TRUE.equals(vars.persistent.map.get(hintKey));
         if (showHint) vars.persistent.map.put(hintKey, Boolean.TRUE);
-        // showpoem(paper=...) picks Yuri's stained sheets (poem_y1.jpg / poem_y2.jpg).
         String paper = optionalPythonString("paper");
         String sheet = paper == null || paper.isBlank() || !resources.exists(paper) ? findPoemBackground() : paper;
         poemPage = new PoemPage(title, text, sheet, font, showHint);
@@ -1243,7 +1103,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                 + "', chars=" + text.length());
     }
 
-    /** Selects the actual author face shipped in the user's local fonts.rpa. */
     private String findPoemFont(String author) {
         String declared = optionalPythonString("poem.font");
         if (declared != null && !declared.isBlank()) {
@@ -1257,7 +1116,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         else if (who.contains("natsuki")) file = "gui/font/n1.ttf";
         else if (who.contains("monika")) file = "gui/font/m1.ttf";
         else if (who.contains("yuri")) {
-            // Special poems may declare a preferred variant. Normal Yuri poems use y1.
             String specialFont = optionalPythonString("poem.special_font");
             String specialIndex = optionalPythonString("poem.special_index");
             String hint = (specialFont + " " + specialIndex).toLowerCase(Locale.ROOT);
@@ -1291,8 +1149,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     private boolean isRenPyResourceLoadable(String path) {
         String requested = path == null ? "" : path.replace('\\', '/').trim();
         while (requested.startsWith("./")) requested = requested.substring(2);
-        // This special name intentionally shadows the original DDLC loose file. The
-        // DokiCraft marker is created alongside its persistent JSON on first save.
         if (requested.equals("firstrun") || requested.equals("game/firstrun"))
             return storage.isFirstRunMarkerPresent();
         String characterName = characterNameFromRequest(requested);
@@ -1318,8 +1174,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                 throw new RenPyException("IOError: could not read DokiCraft firstrun marker: " + e.getMessage());
             }
         }
-        // DDLC intentionally reads ../characters/monika.chr at the start of Act 1.
-        // Keep these as raw bytes: .chr files contain binary Ogg streams, not text.
         String characterName = characterNameFromRequest(requested);
         if (characterName != null) {
             if (characterWorkspace == null || !isCharacterFileAvailable(characterName))
@@ -1342,7 +1196,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         return new RenPyFile(requested, bytes);
     }
 
-    /** Implements the Python built-in open() without allowing access outside DokiCraft's data directory. */
     private RenPyFile openSandboxFile(List<Object> args, Map<String, Object> kwargs) {
         if (args.isEmpty() || args.size() > 2)
             throw new RenPyException("TypeError: open() expects a path and optional mode");
@@ -1366,9 +1219,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
 
         Path dataRoot = storage.dir().toAbsolutePath().normalize();
         String requestedCharacter = characterNameFromRequest(requested);
-        // Both relative ../characters paths and absolute paths in the original DDLC
-        // install are mapped into the private workspace. Readability still consults
-        // the live original file when a loose characters/ folder exists there.
         Path target = requestedCharacter == null
                 ? resolveSandboxPath(requested, dataRoot)
                 : characterWorkspace.resolve(requestedCharacter).normalize();
@@ -1409,12 +1259,8 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                 Files.write(target, new byte[0], StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
                 contents = new byte[0];
             } else if (characterPath || firstRunPath || absoluteInSandbox) {
-                // The first-run marker is a physical file, never a packed DDLC
-                // resource. A missing marker must stay missing during read probes.
                 throw new RenPyException("FileNotFoundError: '" + requested + "' was not found in the DokiCraft sandbox");
             } else {
-                // Non-character read paths may refer to packed/loose DDLC assets.
-                // This fallback is intentionally disabled for every characters/ path.
                 byte[] resource = resources.read(requested).orElse(null);
                 if (resource == null && !requested.startsWith("game/"))
                     resource = resources.read("game/" + requested).orElse(null);
@@ -1463,12 +1309,8 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         String normalized = requested;
         while (normalized.startsWith("./")) normalized = normalized.substring(2);
 
-        // DDLC's splash screen writes config.gamedir + "/firstrun". Redirect that
-        // legacy game-install path, plus the short Ren'Py resource name, to the one
-        // authoritative private marker under dokicraft/saves/firstrun.
         if (isFirstRunSandboxAlias(normalized)) return storage.firstRunMarkerPath();
 
-        // Legacy paths used by Ren'Py scripts are redirected to the private copy.
         if (normalized.startsWith("../characters/")) {
             String suffix = normalized.substring("../characters/".length());
             Path charactersRoot = dataRoot.resolve("characters").normalize();
@@ -1502,8 +1344,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             if (!supplied.isAbsolute()) return false;
             Path absolute = supplied.toAbsolutePath().normalize();
             Path dataRoot = storage.dir().toAbsolutePath().normalize();
-            // Cover the stale absolute path used by an earlier build as well as the
-            // current config.gamedir path. Both aliases must resolve to saves/firstrun.
             if (absolute.equals(dataRoot.resolve("game").resolve("firstrun").normalize())) return true;
             Object rawGameDir = vars.config.getAttr("gamedir");
             if (!(rawGameDir instanceof String gameDir) || gameDir.isBlank()) return false;
@@ -1514,7 +1354,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         }
     }
 
-    /** Removes the duplicate marker path created by earlier builds; saves/firstrun is canonical. */
     private void cleanupLegacyFirstrunDuplicate(Path dataDir) {
         Path legacy = dataDir.resolve("game").resolve("firstrun");
         try {
@@ -1526,7 +1365,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         }
     }
 
-    /** Implements os.remove/os.unlink against the same strict DokiCraft sandbox as open(). */
     private Object removeSandboxFile(List<Object> args, Map<String, Object> kwargs) {
         if (args.size() != 1 || !kwargs.isEmpty())
             throw new RenPyException("TypeError: os.remove() expects exactly one positional path");
@@ -1558,7 +1396,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         catch (java.nio.file.InvalidPathException e) { return false; }
     }
 
-    /** Prevents a symlink inside the data directory from escaping the sandbox. */
     private static void verifySandboxPath(Path candidate, Path dataRoot) throws IOException {
         if (!candidate.normalize().startsWith(dataRoot.normalize()))
             throw new RenPyException("PermissionError: open() path is outside the DokiCraft sandbox");
@@ -1576,11 +1413,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             throw new RenPyException("PermissionError: open() path resolves outside the DokiCraft sandbox");
     }
 
-    /** Registers the generated DDLC position transforms both in Python's init store and in the scene renderer. */
     private void registerDdlcPositionPresetValues() {
-        // Ren'Py's built-in Position/Transform names are ordinary store values in
-        // compiled Python expressions (for example `show poem_y23 at truecenter`).
-        // Publish them through the global store and both public Ren'Py namespaces.
         Map<String, Map<String, Object>> stockPositions = new LinkedHashMap<>();
         stockPositions.put("truecenter", Map.of("xalign", 0.5, "yalign", 0.5));
         stockPositions.put("center", Map.of("xalign", 0.5, "yalign", 1.0));
@@ -1634,12 +1467,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         }
     }
 
-    /**
-     * Creates DokiCraft's writable character sandbox. The canonical .chr files are
-     * copied only when the workspace directory itself does not yet exist. Once it
-     * exists, missing files are intentional story state (for example Sayori deleted
-     * by DDLC) and must never be restored just because persistent.json is absent.
-     */
     private void initializeCharacterWorkspace(Path resolvedGameDir, Path dataDir) {
         characterWorkspace = dataDir.resolve("characters").toAbsolutePath().normalize();
         originalCharacterDirectory = resolvedGameDir == null || resolvedGameDir.getParent() == null
@@ -1667,20 +1494,12 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                         + (workspaceExisted ? " (existing workspace preserved; missing .chr files are not restored)"
                         : " (no loose source characters folder; empty workspace created)"));
             }
-            // Remove the obsolete marker used by Step12_20 and earlier. The single
-            // authoritative lifecycle marker now lives at saves/firstrun.
             Files.deleteIfExists(characterWorkspace.resolve(".dokicraft-seeded"));
         } catch (IOException e) {
             log.accept("Could not initialize character sandbox " + characterWorkspace + ": " + e.getMessage());
         }
     }
 
-    /**
-     * DDLC's own restore_all_characters() helper is compiled into Python init code in
-     * some releases but its filesystem copy is not portable in this sandboxed runtime.
-     * Replace it with a narrow operation that copies only the four canonical files
-     * from the read-only local install into DokiCraft's writable characters directory.
-     */
     private void installCharacterRestoreFunction() {
         if (originalCharacterDirectory == null || characterWorkspace == null) return;
         boolean hasCanonicalSource = List.of("monika.chr", "sayori.chr", "natsuki.chr", "yuri.chr")
@@ -1717,7 +1536,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         }
     }
 
-    /** Populates Ren'Py's read-only path configuration before any imported init/Python code runs. */
     private void initializeRenPyConfig(Path resolvedGameDir, Path dataDir, Path packDir) {
         Path gameDir = resolvedGameDir;
         if (gameDir == null && cfg.ddlcPath() != null && !cfg.ddlcPath().isBlank()) {
@@ -1725,9 +1543,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         }
         if (gameDir != null) {
             gameDir = gameDir.toAbsolutePath().normalize();
-            // In DokiCraft, basedir is the writable game-data root. The original DDLC
-            // install remains available through gamedir/resources, but scripts which use
-            // config.basedir for filesystem work are redirected into the private sandbox.
             vars.config.setAttr("basedir", dataDir.toAbsolutePath().normalize().toString());
             vars.config.setAttr("gamedir", gameDir.toString());
             List<Object> archives = new ArrayList<>();
@@ -1767,16 +1582,12 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         vars.registerValue("renpy.mobile", Boolean.FALSE);
     }
 
-    /** Called by the host on the first frame of the startup intro. */
     public void startInitialMenuMusic() {
         if (initialMenuMusicStarted || mode != Mode.MENU) return;
         initialMenuMusicStarted = true;
-        // A system startup label may already have selected music. Do not restart or
-        // replace it with the menu preset merely because the renderer intro begins.
         if (audio.currentFile("music") == null) startMenuMusic();
     }
 
-    /** Keeps fades and channel state advancing while the host displays its startup intro. */
     public void tickAudio(double dt) {
         audio.tick(Math.max(0.0, dt));
     }
@@ -1786,10 +1597,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         if (music != null && resources.exists(music)) audio.play("music", music, 1.35, true, false);
     }
 
-    /**
-     * Loads loose .rpy sources first and compiled .rpyc files when no matching source exists.
-     * The selected RPC2 slot is a config setting; the importer never silently chooses one.
-     */
     private void loadScripts() {
         Set<String> available = new TreeSet<>(resources.list());
         Set<String> sourcePaths = new TreeSet<>();
@@ -1799,8 +1606,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             else if (path.endsWith(".rpyc")) compiledPaths.add(path);
         }
 
-        // Ren'Py normally ships a .rpyc beside source when source is present. Avoid importing
-        // both copies of the same script, which would otherwise duplicate labels and init code.
         compiledPaths.removeIf(compiled -> sourcePaths.contains(compiled.substring(0, compiled.length() - 1)));
 
         List<String> paths = new ArrayList<>();
@@ -1850,27 +1655,17 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         script.warnings.forEach(w -> log.accept("[script] " + w));
         RenPyInterpreter candidate = new RenPyInterpreter(script, vars, sceneMgr);
         candidate.setJumpRedirect(this::redirectAct3AutoloadJump);
-        // Resource aliases (including mask_test*) must exist before diagnostic init,
-        // regular init python, and any LiveComposite evaluation/baking.
         DDLCResourceLoader.autoImages(resources).forEach(sceneMgr::autoDefineImage);
         vars.capturePreInitBaseline();
         writeInitAudit(candidate);
         candidate.runInit();
         ensureGlitchTextCompatibility();
-        // Init code may assign attributes below the `renpy` module; reassert this
-        // runtime-owned API after init so splash.rpy always sees the session callback.
         registerRenPyPersistentApi();
         registerRenPyErrorApi();
-        // The compiled splash script expects these two image names. Some DDLC RPC2
-        // variants defer their image declarations in a way this importer cannot expose;
-        // supply local-resource fallbacks before before_main_menu/splashscreen execute.
         sceneMgr.installStartupImageFallbacks(optionalPythonString("splash_message"));
         installCharacterRestoreFunction();
-        // Reassert after script init and before before_main_menu/splashscreen run.
         registerRenPyPersistentApi();
         registerRenPyErrorApi();
-        // Python functions/classes declared in init python blocks are part of Ren'Py's
-        // process-wide store. Capture them before New Game resets transient variables.
         vars.captureInitStore();
         runUnregisteredReferenceAudit(candidate);
         if (!candidate.hasLabel(cfg.startLabel())) {
@@ -1883,12 +1678,10 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
 
     private static final String DEFAULT_ACT2_NONUNICODE = "░▒▓█▙▚▞▛▜▝▗▖▘■□▪▫◆◇※۞";
 
-    /** One 1/64 roll per VnSession, only after the first act has been completed. */
     public static boolean shouldUseGhostMenu(long playthrough, java.util.Random random) {
         return playthrough == 1L && random != null && random.nextInt(64) == 0;
     }
 
-    /** Preserve script helpers when present, but install Act 2-safe fallbacks when import skipped them. */
     private void ensureGlitchTextCompatibility() {
         Object alphabet = vars.vars.get("nonunicode");
         if (alphabet == null) alphabet = vars.defined.get("nonunicode");
@@ -1917,17 +1710,9 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         log.accept("[compat] glitchtext(length) fallback installed for Act 2 scripts");
     }
 
-    /**
-     * Ren'Py runs these two system labels before displaying the main menu. They are
-     * executed after init/store capture, with ordinary interactions handed to the
-     * session renderer. A jump from before_main_menu is an alternate startup route
-     * (DDLC's missing-character quick ending), not a normal return to the menu.
-     */
     private void beginStartupLabels() {
         if (interp == null) return;
         if (interp.hasLabel("before_main_menu")) startupLabels.add("before_main_menu");
-        // The Act 2 1/64 easter egg replaces the ordinary startup logo/disclaimer
-        // sequence with its own black END card and ghost-menu animation.
         if (!menu.isGhostMenu() && interp.hasLabel("splashscreen")) startupLabels.add("splashscreen");
         if (startupLabels.isEmpty()) return;
         startupLabelsActive = true;
@@ -1936,7 +1721,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         if (startupPresentationReady) runNextStartupLabel();
     }
 
-    /** Called by the client only after local fonts and presentation textures are uploaded. */
     public void markStartupPresentationReady() {
         if (startupPresentationReady) return;
         startupPresentationReady = true;
@@ -1962,7 +1746,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         finishStartupLabels();
     }
 
-    /** Returns true when the startup label yielded an interaction and must be resumed by input/tick. */
     private boolean processStartupResult(Interaction result) {
         String jump = interp.lastJumpTarget();
         if (isQuickEndingLabel(jump)) quickEndingActive = true;
@@ -1993,7 +1776,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             }
             case Interaction.PoemGame ignored -> startPoemGame();
             case Interaction.CallScreen ignored -> { callScreenFocus = 0; skipping = false; }
-            case Interaction.End ignored -> { /* handled above */ }
+            case Interaction.End ignored -> { }
         }
         return true;
     }
@@ -2002,7 +1785,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         return label != null && label.equalsIgnoreCase("s_kill_early");
     }
 
-    /** Handles a jump followed by an exception before the first startup interaction was yielded. */
     private void rememberQuickEndingRedirect() {
         if (interp == null) return;
         String jump = interp.lastJumpTarget();
@@ -2042,9 +1824,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
 
     public boolean startupLabelsActive() { return startupLabelsActive; }
     public boolean releaseSetupRequired() { return releaseSetupRequired; }
-    /** True until the player has chosen a default launch mode on the first-run screen. */
     public boolean onboardingPending() { return onboardingActive; }
-    /** After onboarding: should the DDLC menu open right away instead of the vanilla title screen? */
     public boolean launchesIntoDdlc() { return onboardingStore.launchesIntoDdlc(); }
 
     private OnboardingScreen.Info onboardingInfo() {
@@ -2060,14 +1840,8 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     }
     public boolean startupOverride() { return startupOverride; }
 
-    /**
-     * Audits every imported init entry before strict initialization. The report contains
-     * unresolved names/attributes plus importer skips, because skipped Python AST blocks
-     * (notably class declarations) cannot be inspected by the runtime expression evaluator.
-     */
     private ScreenAuditCollector screenAuditCollector;
 
-    /** Writes dokicraft/dokicraft-screen-audit.txt (GUI structure only) once per launch after scripts load. */
     private void writeScreenAudit() {
         if (screenAuditCollector == null || screenAuditCollector.isEmpty()) {
             log.accept("[screen-audit] no screens/transforms were found in the compiled scripts; no report written");
@@ -2129,7 +1903,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                 + importerSkips.size() + " importer skips; strict init follows.");
     }
 
-    /** One-shot AST audit of local .rpyc/.rpy references, including Act 4 and credits. */
     private void runUnregisteredReferenceAudit(RenPyInterpreter candidate) {
         if (auditUnregisteredComplete) return;
         auditUnregisteredComplete = true;
@@ -2178,16 +1951,12 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         log.accept("[ui] dialogue interface " + (interfaceHidden ? "hidden" : "shown"));
     }
 
-    // ======================================================= игровой цикл
-    // ------------------------------------------------------------ screens.rpy `screen name_input`
     private static final int NAME_LENGTH = 12;
     private StringBuilder nameBuffer;
 
-    /** True while the player-name prompt is open: the host must deliver typed characters. */
     public boolean textInputActive() { return nameBuffer != null; }
     public String typedName() { return nameBuffer == null ? "" : nameBuffer.toString(); }
 
-    /** `input length 12 allow "A..Za..z"`. */
     public void textTyped(int codepoint) {
         if (nameBuffer == null || nameBuffer.length() >= NAME_LENGTH) return;
         if ((codepoint >= 'a' && codepoint <= 'z') || (codepoint >= 'A' && codepoint <= 'Z'))
@@ -2198,14 +1967,12 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         if (nameBuffer != null && !nameBuffer.isEmpty()) nameBuffer.setLength(nameBuffer.length() - 1);
     }
 
-    /** `If(persistent.playername, true=Start(), false=Show("name_input"))`. */
     private boolean needsPlayerName() {
-        if (!vars.persistent.map.containsKey("playername")) return false;   // the script has no player name
+        if (!vars.persistent.map.containsKey("playername")) return false;
         Object name = vars.persistent.map.get("playername");
         return name == null || Py.str(name).isBlank();
     }
 
-    /** FinishEnterName(): an empty name keeps the prompt open. */
     private void finishEnterName() {
         if (nameBuffer == null || nameBuffer.isEmpty()) return;
         vars.persistent.map.put("playername", nameBuffer.toString());
@@ -2218,8 +1985,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         restoreSayStyle(false);
         if (interp == null) { menu.setStatus("Cannot start: " + loadError); return; }
         if (needsPlayerName()) { nameBuffer = new StringBuilder(); modalLayout = null; return; }
-        // Do not clear the entire store: that also erased init-python functions such
-        // as DDLC's restore_all_characters(), causing NameError at the start of Act 1.
         vars.resetStoreForNewGame();
         introReplayLabel = null;
         rollbackBlocked = false; rollbackFixed = false; rollbackCheckpointData = null;
@@ -2227,12 +1992,9 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         renpyContext.reset();
         retainAfterLoadRequested = false;
         retainAfterLoadBaseline = null;
-        // DDLC records the first poem winner at zero-based index 0. The chapter
-        // variable remains 0 through the first minigame; script-ch1 assigns 1
-        // afterwards, before poemresponse_start builds labels such as m_sayori_1.
         vars.vars.put("chapter", 0L);
         Object playerName = vars.persistent.map.get("playername");
-        if (playerName != null) vars.vars.put("player", Py.str(playerName));   // default player = persistent.playername
+        if (playerName != null) vars.vars.put("player", Py.str(playerName));
         vars.vars.put("_return", null);
         vars.vars.put("_window", Boolean.TRUE);
         vars.vars.put("_window_auto", Boolean.FALSE);
@@ -2248,7 +2010,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         poemGame = null;
         poemPage = null;
         sceneMgr.scene.clearAll(); audio.stop("music", 0.30); audio.stop("menu-ui", 0); dialogue.clear(); current = null;
-        // Skip is available in ordinary dialogue unless the script itself switches it off.
         vars.config.map.put("allow_skipping", Boolean.TRUE);
         vars.vars.put("allow_skipping", Boolean.TRUE);
         try { interp.start(cfg.startLabel()); } catch (RenPyException e) { fail(e); return; }
@@ -2292,16 +2053,11 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         renpyContext.reset();
         retainAfterLoadRequested = false; retainAfterLoadBaseline = null;
         vars.clearPythonContinuation();
-        // A Ren'Py full_restart starts a fresh init pass. Restore every transient
-        // store/module/config collection to its pre-init snapshot; persistent is retained.
         vars.restorePreInitBaselineForRestart();
         vars.vars.put("chapter", 0L); vars.vars.put("_return", null);
         ensurePoemState();
         mode = Mode.MENU; menu.show(DDLCMenu.Screen.MAIN);
         try {
-            // Ren'Py restarts re-run init code as well as returning to the main menu.
-            // Reuse the already imported script graph and the existing user resources;
-            // never reopen, modify, or copy the original DDLC RPA archives.
             RenPyInterpreter restarted = new RenPyInterpreter(script, vars, sceneMgr);
             restarted.setJumpRedirect(this::redirectAct3AutoloadJump);
             DDLCResourceLoader.autoImages(resources).forEach(sceneMgr::autoDefineImage);
@@ -2319,14 +2075,10 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                 String target = restart.targetLabel();
                 if (!restarted.hasLabel(target))
                     throw new RenPyException("Label not found after " + restartKind + ": " + target);
-                // An explicit restart destination is an alternate route, not a request
-                // to show the main menu before running the requested label.
                 startupLabels.clear();
                 startupLabelIndex = 0;
                 startupLabelsActive = false;
                 if ("splashscreen".equals(target)) {
-                    // full_restart(label="splashscreen"): the splash is a system label; when it
-                    // returns, Ren'Py shows the main menu (it is not the end of the game).
                     startupLabels.add(target);
                     startupLabelsActive = true;
                     startupLabelIndex = 0;
@@ -2367,7 +2119,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         dialogue.say(say.name(), say.speaker().color, text, say.extend(), fixedCps);
     }
 
-    /** Possessed lines: script sets `style.say_dialogue = style.edited` and later back to `style.normal`. */
     private boolean editedSayStyle() {
         try { return Py.truthy(vars.eval("style.say_dialogue is style.edited")); }
         catch (RuntimeException ignored) { return false; }
@@ -2397,13 +2148,10 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
 
     private boolean isSkippingAllowed() {
         Object allow = vars.config.map.get("allow_skipping");
-        // Act 3 keeps Skip clickable until the player has triggered Monika's reaction (persistent.tried_skip);
-        // the script's own guard then reprimands and records tried_skip, which locks it for good.
         boolean actThreeFirstTry = isActThree() && !Py.truthy(vars.persistent.map.get("tried_skip"));
         if (!actThreeFirstTry && allow != null && !Py.truthy(allow)) return false;
         Object skippingStore = vars.vars.get("_skipping");
         if (skippingStore != null && !Py.truthy(skippingStore)) return false;
-        // Keep the native preference controls bound to Ren'Py's preference namespace.
         vars.config.map.put("skip_unseen", settings.skipUnseen);
         vars.config.map.put("skip_after_choices", settings.skipAfterChoices);
         vars.vars.put("_preferences.skip_unseen", settings.skipUnseen);
@@ -2411,15 +2159,10 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         return true;
     }
 
-    /** A hard pause rejects every user-driven advancement until its own timer expires. */
     private boolean isHardPauseActive() {
         return current instanceof Interaction.Pause pause && pause.hard();
     }
 
-    /**
-     * DDLC sets `_dismiss_pause = config.developer` (False): a timed pause() ends by its own clock, never by a click.
-     * An untimed pause() still waits for the click, and transitions stay dismissible.
-     */
     private boolean isPauseDismissible(Interaction.Pause pause) {
         if (pause.hard() || isScriptedCreditsPause(pause)) return false;
         return pause.transition() || pause.seconds() <= 0 || isPauseDismissAllowed();
@@ -2429,15 +2172,10 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         return !vars.vars.containsKey("_dismiss_pause") || Py.truthy(vars.vars.get("_dismiss_pause"));
     }
 
-    /** script-ch30.rpy gives Monika `what_args["slow_abortable"] = config.developer` for all of Act 3. */
     private boolean isTypewriterAbortable(Interaction.Say say) {
         return !(isActThree() && isMonikaSay(say) && !Py.truthy(vars.config.map.get("developer")));
     }
 
-    /**
-     * Scripts switch config.allow_skipping off for splash, credits and set pieces, and Ren'Py restores it from the
-     * saved `allow_skipping` (after_load). A normal story line does the same here, so Skip cannot stay stuck off.
-     */
     private void restoreSkippingForStory() {
         Object config = vars.config.map.get("allow_skipping"), wanted = vars.vars.get("allow_skipping");
         if (config == null || Py.truthy(config) || wanted == null || !Py.truthy(wanted)) return;
@@ -2446,7 +2184,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             vars.config.map.put("allow_skipping", Boolean.TRUE);
     }
 
-    /** Quick-menu Skip: grey only on a choice screen, under config.allow_skipping=False or the Act 3 lock. */
     private boolean quickSkipDisabled() {
         return creditsLocked() || current instanceof Interaction.Menu || actThreeSkipLocked() || !isSkippingAllowed();
     }
@@ -2455,26 +2192,19 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         return isActThree() && Py.truthy(vars.persistent.map.get("tried_skip"));
     }
 
-    /** True while the credits / postcredits labels run: no quick menu, Skip or Auto-forward. */
-    /**
-     * Credits run on the music timeline: `pause 41`, `pause 50`, `pause 9.12`, `pause 9.3` ... end only by their own
-     * timer, never by a click or by skipping (config.allow_skipping is off there).
-     */
     private boolean isScriptedCreditsPause(Interaction.Pause pause) {
         return pause.seconds() > 0 && (creditsLocked() || isActThree() && interp != null
                 && interp.runningInLabelPrefix("ch30_loop", "ch30_waitloop"));
     }
 
     private boolean creditsLocked() {
-        // The credits run on the music clock: also while a `call updateconsole*` / `call hideconsole`
-        // made from inside credits2 is on top of the stack, nothing may be clicked or skipped through.
         return interp != null && interp.runningInLabelPrefix("credits", "postcredits");
     }
 
     private boolean quickMenuVisible() {
         if (creditsLocked() || poemPage != null) return false;
-        if (interp != null && interp.runningInLabelPrefix("splashscreen")) return false;   // content warning
-        Object wanted = vars.vars.get("quick_menu");                 // screens.rpy `if quick_menu:`
+        if (interp != null && interp.runningInLabelPrefix("splashscreen")) return false;
+        Object wanted = vars.vars.get("quick_menu");
         if (wanted != null && !Py.truthy(wanted)) return false;
         if (poemGame == null && !sceneMgr.windowVisible()) return false;
         return !interfaceHidden && mode == Mode.GAME && (poemPage != null || poemGame != null
@@ -2490,7 +2220,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                 catch (RuntimeException ignored) { }
             }
             DDLCDialogue.setConfiguredFonts(fonts);
-            // Only real overrides: a stock DDLC value must not replace the face the original screens use.
             Map<String, String> roles = new HashMap<>();
             fontOverride(roles, "name", "rifficfree-bold.ttf", "gui.name_font");
             fontOverride(roles, "quick", "aller_rg.ttf", "_stylefont_quick_button_text",
@@ -2536,9 +2265,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             case Interaction.End ignored -> {
                 poemGame = null;
                 if (isFourthPlaythrough()) {
-                    // DDLC's fourth-playthrough credits/letter are a terminal scene.
-                    // Returning to DDLCMenu here replaces it with a blank/menu frame;
-                    // retain the final composition as a non-dismissible end state.
                     persist();
                     mode = Mode.GAME;
                     current = new Interaction.Pause(-1.0, false, true, -1);
@@ -2566,9 +2292,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         poemGame = null;
         startupLabelsActive = false;
         if (quickEndingActive) {
-            // Once DDLC has reached s_kill_early, never replace the END image with
-            // the main menu because of an unsupported final statement. Freeze the
-            // existing scene in a non-skippable wait and keep the ending ambience.
             startupOverride = true;
             if (startupOverrideTarget == null) startupOverrideTarget = "s_kill_early";
             mode = Mode.GAME;
@@ -2586,7 +2309,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         mode = Mode.MENU; menu.show(DDLCMenu.Screen.MAIN); audio.stopAll(); dialogue.clear();
     }
 
-    /** The runtime-owned renpy.error callback must survive init-python rebinding. */
     private void registerRenPyErrorApi() {
         vars.registerFunction("renpy.error", (a, k) -> {
             if (a.size() != 1 || !k.isEmpty())
@@ -2597,11 +2319,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         });
     }
 
-    /**
-     * The Act 1 ending deliberately removes the sandboxed Sayori character file.
-     * Preserve that fact in the crash artifact even when the script's renpy.error()
-     * message is a generic ending marker rather than a FileNotFoundError string.
-     */
     private String includeMissingSayoriContext(String message) {
         if (originalCharacterDirectory == null || characterWorkspace == null) return message;
         Path original = originalCharacterDirectory.resolve("sayori.chr");
@@ -2614,7 +2331,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         return message;
     }
 
-    /** Writes Ren'Py's uncaught-script-error artifact into the DokiCraft sandbox root. */
     private void writeRenPyTraceback(String message) {
         Path traceback = storage.dir().resolve("traceback.txt");
         String text = "I'm sorry, but an uncaught exception occurred.\n\n"
@@ -2631,11 +2347,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         }
     }
 
-    /** Кадр: обновление + отрисовка. */
-    /** Advances and draws the interactive menu during the final startup transition. Audio is ticked by the host. */
     public void renderStartupMenu(RenderBackend b, double dt) {
-        // Startup uses an absolute 8.85-second wall-clock; apply the full elapsed slice so
-        // the menu animation reaches its final pose on the 8.85-second boundary.
         dt = Double.isFinite(dt) ? Math.max(0.0, dt) : 0.0;
         stage = Stage.fit(b.width(), b.height(), 1280, 720);
         menu.update(dt);
@@ -2676,23 +2388,16 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                 bgRenderer.renderCovers(b, master, sceneMgr.scene);
                 if (rotation != 0f) b.popRotation();
                 if (poemPage != null) {
-                    // The poem sheet is UI and sits above all scene overlays.
                     bgRenderer.renderNoiseOverlays(b, stage, sceneMgr.scene);
                     poemReadingRenderer.render(b, stage, poemPage.background(),
                             poemPage.title(), poemPage.text(), poemPage.font(), poemPage.showDismissHint());
                 } else {
-                    // Vignette/noise belongs to the scene layer. Interactive screens and
-                    // choice buttons are rendered afterwards so they remain readable.
                     bgRenderer.renderNoiseOverlays(b, stage, sceneMgr.scene);
-                    // Ren'Py screens are above every sprite layer: while a choice menu is open the raised
-                    // sprites (`show yuripupils zorder 10` before the 11 "Monika" answers) stay behind it.
                     boolean choosing = current instanceof Interaction.Menu;
                     if (choosing) charRenderer.renderAboveUi(b, stage, sceneMgr.scene);
                     if (poemGame != null) poemRenderer.render(b, stage, poemGame);
-                    // `window hide` hides the textbox, never the choice screen (11 "Monika" follows one).
                     else if ((choosing || sceneMgr.windowVisible()) && !interfaceHidden)
                         dialogue.render(b, sceneMgr.layerStage("screens", stage), resources);
-                    // Script-authored zorder>=3 character layers sit above the pink textbox.
                     if (!choosing) charRenderer.renderAboveUi(b, stage, sceneMgr.scene);
                     bgRenderer.renderFront(b, stage, sceneMgr.scene, charRenderer);
                 }
@@ -2701,8 +2406,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                 if (mode == Mode.GAME_MENU) menu.render(b, stage);
             }
         }
-        // History is a true overlay: when opened from pause it stays above the pause
-        // menu; when opened from dialogue it never advances or replaces the yielded line.
         if (historyOpen) historyRenderer.render(b, stage, resources, historyEntries());
         else if (quickMenuVisible() && !interfaceHidden) renderQuickMenu(b, stage);
         if (mode == Mode.GAME) renderLetterbox(b);
@@ -2715,11 +2418,9 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         if (skipping && mode == Mode.GAME)
             Draw.text(b, stage, "Skipping ▸▸▸", 16f, 14f, 20f, 0xFFFFFFFF, false, false, true);
         if (confirmOpen()) renderModal(b, stage, confirmMessage, dialogOnly ? List.of("OK") : List.of("Yes", "No"), confirmFocus);
-        // The input line sits between the prompt and OK: an empty middle prompt line reserves its row.
         if (textInputActive()) renderModal(b, stage, "Please enter your name\n\n" + typedName() + "_", List.of("OK"), -1);
     }
 
-    /** Compact DDLC quick-menu row aligned to the bottom edge of the dialogue textbox. */
     private void renderQuickMenu(RenderBackend backend, Stage st) {
         float total = QUICK_MENU_GAP * (QUICK_MENU_WIDTHS.length - 1);
         for (float width : QUICK_MENU_WIDTHS) total += width;
@@ -2735,7 +2436,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                     14f, false, false);
             float left = x + (QUICK_MENU_WIDTHS[i] - textWidth) * 0.5f;
             if (hover) {
-                // A soft glow rather than a filled grey rectangle.
                 backend.textWithFont(font, QUICK_MENU_LABELS[i], st.x(left) - 0.8f,
                         st.y(QUICK_MENU_Y), 14f * st.scale(), 0x66E188BE, false, false, false);
                 backend.textWithFont(font, QUICK_MENU_LABELS[i], st.x(left) + 0.8f,
@@ -2757,8 +2457,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         for (int i = 0; i < QUICK_MENU_WIDTHS.length; i++) {
             float right = left + QUICK_MENU_WIDTHS[i];
             if (vx >= left - 3f && vx <= right + 3f) {
-                // Consume clicks on a disabled Skip entry so they cannot fall through
-                // and accidentally advance the underlying dialogue or poem page.
                 if (i == 1 && quickSkipDisabled()) return -2;
                 return i;
             }
@@ -2811,14 +2509,10 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         historyOpen = false;
         quickMenuHover = -1;
         if (historyReturnToGameMenu) {
-            // History opened from the left navigation rail is a sub-page of the
-            // pause menu; closing it returns to Settings without unpausing the VN.
             mode = Mode.GAME_MENU;
             menu.setGameMenuContext(true);
             menu.show(DDLCMenu.Screen.SETTINGS);
         } else if (mode == Mode.GAME_MENU) {
-            // Quick-menu History was opened from the running game and returns
-            // directly to the same yielded interaction.
             mode = Mode.GAME;
             menu.setGameMenuContext(false);
         }
@@ -2827,7 +2521,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
 
     private record CallScreenButton(String label, Object value) {}
 
-    /** Draw a cooperative call_screen overlay above the scene, noise, textbox and explicit CG layers. */
     private void renderCallScreen(RenderBackend backend, Stage st, Interaction.CallScreen request) {
         String screen = request.screenName().toLowerCase(Locale.ROOT);
         if (screen.startsWith("poem_special")) {
@@ -2973,13 +2666,11 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         return !action.arguments().isEmpty() ? action.arguments().get(0) : action.keywords().get("value");
     }
 
-    // ------------------------------------------------------------ modal confirm / dialog
     private ModalDialog.Layout modalLayout;
     private String confirmMessage;
     private Runnable confirmYes;
     private int confirmFocus = 1;
 
-    /** True while the engine's own "Are you sure...?" box (Main Menu / Quit) is open. */
     public boolean confirmOpen() { return confirmMessage != null; }
 
     @Override public void requestMain() {
@@ -2996,7 +2687,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         confirmMessage = message; confirmYes = yes; confirmFocus = 1; modalLayout = null; dialogOnly = false;
     }
 
-    /** screens.rpy `screen dialog`: a single OK button. */
     private boolean dialogOnly;
     private void openDialog(String message, Runnable ok) {
         openConfirm(message, ok);
@@ -3184,14 +2874,11 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         return x >= 490f && x <= 790f && y >= 535f && y <= 603f;
     }
 
-    /** Starts DDLC's word-selection minigame using the actual local poemwords.txt data loaded by init python. */
     private void startPoemGame() {
         try {
             List<DDLCWordGame.Word> words = loadPoemWords();
             long chapter = numberValue(vars.vars.get("chapter"), 0L);
             long playthrough = numberValue(vars.persistent.map.get("playthrough"), 0L);
-            // The first poem is deliberately chapter index 0. The compiled story
-            // advances store.chapter to 1 only after the minigame has completed.
             boolean firstPoem = playthrough == 0L && chapter == 0L;
             boolean actTwo = playthrough == 1L || playthrough == 2L;
             boolean actThree = playthrough == 3L;
@@ -3203,7 +2890,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             sceneMgr.scene(List.of("bg", actThree ? "notebook_glitch" : "notebook"), List.of());
             sceneMgr.scene.commit();
             audio.stop("music", 0.35);
-            // script-poemgame.rpy: `if persistent.playthrough == 3: play music ghostmenu  else: play music t4`.
             Object track;
             try { track = vars.eval(actThree ? "audio.ghostmenu" : "audio.t4"); }
             catch (RuntimeException e) { track = actThree ? "bgm/ghostmenu.ogg" : null; }
@@ -3251,7 +2937,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         if (poemGame.isComplete()) completePoemGame();
     }
 
-    /** Applies the outcome variables normally produced at the end of script-poemgame.rpy. */
     private void completePoemGame() {
         if (poemGame == null || interp == null) return;
         double s = poemGame.sayoriPoints();
@@ -3260,14 +2945,9 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         long poemIndex = numberValue(vars.vars.get("chapter"), 0L);
         long playthrough = numberValue(vars.persistent.map.get("playthrough"), 0L);
         if (poemIndex < 0L) poemIndex = 0L;
-        // Scoring calls the first poem "chapter 1", while DDLC stores its
-        // result at poemwinner[0]. Keep those two conventions separate.
         long scoringChapter = poemIndex + 1L;
 
         if (playthrough == 3L) {
-            // Act 3's ten choices are all Monika glitch variants with no club-member
-            // scoring. Return Monika as the native `call poem` result and leave the
-            // ordinary character appeal arrays untouched.
             vars.vars.put("sPointTotal", 0.0);
             vars.vars.put("nPointTotal", 0.0);
             vars.vars.put("yPointTotal", 0.0);
@@ -3306,23 +2986,16 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         updatePoemAppeal("s_poemappeal", poemIndex, s);
         updatePoemAppeal("n_poemappeal", poemIndex, n);
         updatePoemAppeal("y_poemappeal", poemIndex, y);
-        // The *_poemappeal names are the three-day score arrays used by
-        // script-poemresponses.rpy. Do not overwrite the winning author's array
-        // with a nested map here; that changed e.g. y_poemappeal into {1: 1}
-        // and caused KeyError: 0 at the next poem-response branch.
         vars.vars.put("poemgame_glitch", Boolean.FALSE);
         log.accept("[poem] Completed 20 selections; winner=" + winner + " (Sayori=" + s
                 + ", Natsuki=" + n + ", Yuri=" + y + ")");
         poemGame = null;
             allowSkippingAfterPoem();
         sceneMgr.scene.commit();
-        // The native word minigame is the body of `call poem`; expose its
-        // selected winner just like a normal Ren'Py return value for Act 2 code.
         interp.returnFromNativeCall(winner);
         advance();
     }
 
-    /** script-poemgame.rpy ends with both flags True; the native minigame has to do the same. */
     private void allowSkippingAfterPoem() {
         vars.config.map.put("allow_skipping", Boolean.TRUE);
         vars.vars.put("allow_skipping", Boolean.TRUE);
@@ -3352,10 +3025,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         putIndexedList(key, chapter, (long) value);
     }
 
-    /**
-     * DDLC indexes poem winners/appeal arrays from zero. Older DokiCraft saves
-     * from the map-based compatibility implementation are upgraded in memory.
-     */
     private void ensurePoemState() {
         ensureThreeElementList("poemwinner", null);
         ensureThreeElementList("s_poemappeal", 0L);
@@ -3384,7 +3053,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         vars.vars.put(key, values);
     }
 
-    /** Returns the image identity of the speaker of the currently displayed line. */
     private String currentSpeakerImageTag() {
         if (!(current instanceof Interaction.Say say) || say.speaker() == null) return null;
         CharacterDef speaker = say.speaker();
@@ -3394,8 +3062,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     }
 
     private void update(double dt) {
-        // config.allow_skipping is a hard engine gate, not merely a disabled button.
-        // Clear an already-held Ctrl/Skip state before it can consume another frame.
         if (!isSkippingAllowed() && skipping) { skipping = false; skipAccum = 0.0; }
         if (actThreeSkipLocked()) { skipping = false; skipAccum = 0.0; vars.config.map.put("allow_skipping", Boolean.FALSE); vars.config.map.put("skipping", Boolean.FALSE); }
         sceneMgr.scene.tick(dt);
@@ -3413,13 +3079,11 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             boolean noWait = say.text().contains("{nw}");
             if (current != timedLine) { timedLine = current; lineAge = 0.0; }
             lineAge += Math.max(0.0, dt);
-            // Ren'Py AFM: (config.afm_bonus 25 + characters) scaled by the Auto-Forward Time preference.
             double delay = Math.max(0.0, settings.autoForwardTime) * (25 + dialogue.totalChars()) / 25.0;
             if (autoMode && (dialogue.isComplete() || dialogue.isWaitingClick())) {
                 autoAdvanceTimer += Math.max(0.0, dt);
                 if (autoAdvanceTimer >= delay) { autoAdvanceTimer = 0.0; clickAdvance(); return; }
             } else autoAdvanceTimer = 0.0;
-            // Safety net: a line the typewriter never reports as finished must still move on for {nw} and Auto.
             double limit = dialogue.typingSeconds() + (noWait ? 2.0 : delay + 3.0);
             if ((noWait || autoMode && !interfaceHidden) && lineAge >= limit && !dialogue.isWaitingClick()) {
                 log.accept("[auto] forced advance after " + String.format(Locale.ROOT, "%.1f", lineAge)
@@ -3432,7 +3096,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             if (skipAccum >= 0.04) {
                 skipAccum = 0;
                 if (current instanceof Interaction.Say) {
-                    // Ctrl pressed during a transition must still meet Monika's trap on the next line.
                     if (isActThree() && interp.hasLabel("ch30_noskip")) actThreeSkipAttempt();
                     else if (!currentLineSeen && !settings.skipUnseen) skipping = false;
                     else { dialogue.click(); dialogue.click(); advance(); }
@@ -3446,7 +3109,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     private String loggedCanvas = "";
     private boolean cosmosBright;
 
-    /** Keeps anything that overflows the 16:9 canvas (scrolling CGs, tiled layers) out of the black bars. */
     private void renderLetterbox(RenderBackend b) {
         int left = (int) Math.floor(stage.ox()), top = (int) Math.floor(stage.oy());
         int right = (int) Math.ceil(stage.x(stage.vw())), bottom = (int) Math.ceil(stage.y(stage.vh()));
@@ -3466,19 +3128,17 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     private Interaction timedLine;
     private double lineAge;
 
-    /** Tab: Ren'Py toggle_skip. */
     public void toggleSkipping() { setSkipping(!skipping); }
     public boolean isSkipping() { return skipping; }
     public boolean isAutoForward() { return autoMode; }
 
     private void setAutoForward(boolean on) {
         autoMode = on; autoAdvanceTimer = 0.0;
-        vars.vars.put("_preferences.afm_enable", on);   // preferences.afm_enable
+        vars.vars.put("_preferences.afm_enable", on);
         lineAge = 0.0;
         log.accept("[auto] auto-forward " + (on ? "on" : "off") + ", time " + settings.autoForwardTime + " s");
     }
 
-    /** A player's own click or key while skipping only stops the skip. */
     private boolean stopSkippingOnInput() {
         if (mode != Mode.GAME || !skipping) return false;
         setSkipping(false);
@@ -3489,7 +3149,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     private final Set<Object> seenLines = new HashSet<>();
     private List<Object> seenList;
 
-    /** Remembers shown lines in persistent data so that "Skip: Unseen Text" can be honoured. */
     @SuppressWarnings("unchecked")
     private void rememberLine(Interaction.Say say) {
         Object stored = vars.persistent.map.get("_seen_lines");
@@ -3500,12 +3159,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         if (!currentLineSeen) seenList.add(key);
     }
 
-    /**
-     * After the Act 3 -> Act 4 restart (persistent.playthrough == 4) splashscreen ends on a bare
-     * white frame: the pause there has no timeout and no visible prompt, so nothing ever advances
-     * it. Auto-advance such pauses, and force-complete the startup labels if one never ends.
-     * Returns true when this frame was consumed by the guard.
-     */
     private boolean updateStartupStallGuard(double dt) {
         long playthrough = numberValue(vars.persistent.map.get("playthrough"), 0L);
         if (playthrough < 3L || !(current instanceof Interaction.Pause pause)) { startupStall = 0; return false; }
@@ -3529,7 +3182,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         return false;
     }
 
-    // ======================================================= ввод
     public void setSkipping(boolean s) {
         if (!s) {
             skipping = false;
@@ -3541,20 +3193,15 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             skipAccum = 0.0;
             return;
         }
-        // After Monika has reacted once, Skip stays disabled for the rest of Act 3.
         if (actThreeSkipLocked()) {
             skipping = false;
             skipAccum = 0.0;
             return;
         }
-        // Act 3, first attempt (Skip click, Ctrl or a held Space): ch30's slow_nodismiss callback records
-        // persistent.tried_skip, forces config.skipping / config.allow_skipping off and jumps to
-        // ch30_noskip (Monika's reaction). From then on the lock is permanent (actThreeSkipLocked).
         if (isActThree() && current instanceof Interaction.Say && interp != null && interp.hasLabel("ch30_noskip")) {
             actThreeSkipAttempt();
             return;
         }
-        // Scripts without ch30_noskip: let the script's own renpy.is_skipping() guard react.
         if (isActThree() && current instanceof Interaction.Say probeSay && isMonikaSay(probeSay)) {
             skipping = false; skipAccum = 0.0; skipProbeActive = true;
             dialogue.clear(); advance();
@@ -3563,31 +3210,22 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         skipping = true;
     }
 
-    /** The Act 3 skip trap: mirrors slow_nodismiss() from script-ch30.rpy, then runs label ch30_noskip. */
     private void actThreeSkipAttempt() {
         skipping = false; skipAccum = 0.0; skipProbeActive = false;
         vars.persistent.map.put("tried_skip", Boolean.TRUE);
         vars.config.map.put("skipping", Boolean.FALSE);
         vars.config.map.put("allow_skipping", Boolean.FALSE);
         dialogue.clear();
-        // Monika reacts, then the interrupted line is shown again. A zero topic sends ch30_noskip straight to its
-        // closing `jump ch30_loop`, which the interpreter turns into "return to where we were".
         Object topic = vars.persistent.map.put("current_monikatopic", 0L);
         interp.interrupt("ch30_noskip", "ch30_loop", () -> vars.persistent.map.put("current_monikatopic", topic));
         advance();
     }
 
-    /**
-     * Key auto-repeat of Space / Enter / Right. Holding the advance key is never a free fast-forward:
-     * in Act 3 it counts as a skip attempt (first time -> ch30_noskip, afterwards ignored forever),
-     * everywhere else the repeats are swallowed.
-     */
     public void advanceKeyRepeat() {
         if (mode != Mode.GAME) return;
         if (isActThree()) setSkipping(true);
     }
 
-    /** True once Act 3 has locked fast-forward for good (config.allow_skipping False / tried_skip). */
     public boolean skipLockedForGood() { return actThreeSkipLocked(); }
 
     public void mouseMoved(float x, float y) {
@@ -3605,7 +3243,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             int hit = callScreenButtonAt(stage, x, y, callScreen);
             if (hit >= 0) callScreenFocus = hit;
         } else if (mode == Mode.GAME && poemPage != null) {
-            // Scroll thumb capture is handled by mouseDragged; no dialogue hover underneath.
         } else if (mode == Mode.GAME && poemGame != null) {
             int selected = poemRenderer.choiceAt(stage, x, y, poemGame);
             if (selected == -2) return;
@@ -3625,7 +3262,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         else if (mode != Mode.GAME) menu.release();
     }
 
-    /** Mouse-wheel scrolling for long legacy poem sheets. */
     public boolean mouseScrolled(double verticalAmount) {
         if (releaseSetupRequired || isHardPauseActive()) return false;
         if (historyOpen) {
@@ -3636,8 +3272,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             poemReadingRenderer.scroll(verticalAmount);
             return true;
         }
-        // History is opened only by its explicit quick-menu / pause-menu action.
-        // The mouse wheel must never trigger History or rollback implicitly.
         return false;
     }
 
@@ -3727,7 +3361,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             return;
         }
         if (onboardingActive) {
-            // Enter / Space accept the default (Minecraft); Esc is intentionally ignored.
             if (k == VnKey.ADVANCE) chooseLaunchMode(0);
             return;
         }
@@ -3786,7 +3419,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         }
     }
 
-    /** The showpoem() sheet: one click / advance always closes it, whatever the script is waiting on. */
     private void dismissPoemPage() {
         poemPage = null;
         log.accept("[poem] sheet dismissed; waiting interaction: "
@@ -3796,7 +3428,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             sceneMgr.scene.finishTransition();
             advance();
         } else if (current instanceof Interaction.CallScreen) completeCallScreen(null);
-        // A line of dialogue waiting underneath is simply revealed, not skipped.
     }
 
     private void clickAdvance() {
@@ -3819,11 +3450,9 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         menu.show(DDLCMenu.Screen.SETTINGS);
     }
 
-    // ======================================================= DDLCMenu.Listener
     @Override public void resume() { historyOpen = false; mode = Mode.GAME; menu.setGameMenuContext(false); }
     @Override public void history() { openHistory(); }
 
-    /** Pause music/voice/SFX without advancing the interpreter or changing the current interaction. */
     public void pauseForMinecraft() {
         if (suspendedToMinecraft) return;
         suspendedToMinecraft = true;
@@ -3832,7 +3461,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         log.accept("[bridge] VN suspended for Minecraft; current line and audio positions retained");
     }
 
-    /** Reopen DokiCraft at the exact same yielded interaction and resume retained audio sources. */
     public void resumeFromMinecraft() {
         if (!suspendedToMinecraft) return;
         suspendedToMinecraft = false;
@@ -3859,7 +3487,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     @Override public boolean isFullscreen() { return host.isFullscreen(); }
     @Override public void setFullscreen(boolean fullscreen) { host.setFullscreen(fullscreen); }
 
-    // ======================================================= сохранения
     @Override public int slotCount() { return DDLCStorage.SLOTS; }
     @Override public DDLCMenu.SlotInfo info(int slot) {
         return slotCache.computeIfAbsent(slot, s -> storage.readSlot(s).map(d -> new DDLCMenu.SlotInfo(false, d.title(),
@@ -3868,7 +3495,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                 .orElse(new DDLCMenu.SlotInfo(true, "", "", null)));
     }
 
-    /** Publishes slot-N.png under a time-stamped key so an overwritten slot never shows a stale texture. */
     private String registerThumbnail(int slot, long saveTime) {
         Optional<byte[]> png = storage.readThumbnail(slot);
         if (png.isEmpty()) return null;
@@ -3877,7 +3503,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         return key;
     }
 
-    /** Bakes the current scene (background, sprites, CG; no textbox or menu) into a 256x144 PNG. */
     byte[] captureSceneThumbnail() {
         try {
             ThumbnailRenderer thumb = new ThumbnailRenderer(resources);
@@ -3933,10 +3558,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         return snapshot;
     }
 
-    /**
-     * An Act 1 save opened in Act 2. Saves written before this version carry no playthrough number, but the Act 1
-     * ending re-rolls persistent.anticheat, so their `anticheat` no longer matches.
-     */
     private boolean isStaleActOneSave(DDLCStorage.SaveData d) {
         long now = numberValue(vars.persistent.map.get("playthrough"), 0L);
         if (now != 1L && now != 2L) return false;
@@ -3946,7 +3567,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                 && saved instanceof Number s && s.longValue() != c.longValue();
     }
 
-    /** screens.rpy FileActionMod: the two OK boxes, then a new game. */
     private void rejectCorruptSave(int slot) {
         log.accept("[load] slot " + slot + " is an Act 1 save; sayori.chr is gone");
         openDialog("File error: \"characters/sayori.chr\"\n\nThe file is missing or corrupt.",

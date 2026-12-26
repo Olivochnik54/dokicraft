@@ -4,7 +4,6 @@ import dev.dokicraft.renpy.*;
 
 import java.util.*;
 
-/** One-pass static audit for references that the local Ren'Py runtime may not expose. */
 public final class ScriptReferenceAuditor {
     private ScriptReferenceAuditor() { }
 
@@ -65,8 +64,6 @@ public final class ScriptReferenceAuditor {
     private static void checkImage(List<String> name, Node node, DDLCSceneManager scenes,
                                    Map<String, Finding> findings) {
         if (name == null || name.isEmpty() || scenes == null) return;
-        // `scene` with no named layer clears the current background; `bg` by itself
-        // is a layer namespace, not a concrete image.
         if (name.size() == 1 && (name.get(0).equalsIgnoreCase("bg")
                 || name.get(0).equalsIgnoreCase("expression"))) return;
         if (name.size() == 1 && looksLikeDynamicImageExpression(name.get(0))) return;
@@ -78,9 +75,6 @@ public final class ScriptReferenceAuditor {
     private static boolean looksLikeDynamicImageExpression(String value) {
         if (value == null) return false;
         String text = value.trim();
-        // Compiled show nodes sometimes preserve a Python expression in the legacy
-        // image-name field (for example: ("credits_cg1" + lockedtext)). Its AST is
-        // separately walked by scanExpr; it is not a literal resource name.
         return text.startsWith("(") && text.endsWith(")")
                 && (text.contains("+") || text.contains(" if ") || text.contains("("));
     }

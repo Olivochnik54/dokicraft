@@ -9,7 +9,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** Full-screen game-menu History body. The shared navigation/background is drawn by DDLCMenu. */
 public final class DDLCGameHistory {
     private static final float PANEL_X = 390f, PANEL_Y = 112f, PANEL_W = 810f, PANEL_H = 555f;
     private static final float TRACK_X = 1178f, TRACK_Y = 142f, TRACK_H = 500f;
@@ -21,7 +20,6 @@ public final class DDLCGameHistory {
     public void openAtNewest() { olderOffset = 0; }
     public int olderOffset() { return olderOffset; }
 
-    /** Positive wheel delta scrolls toward older entries. */
     public void scroll(double amount, List<?> entries) {
         if (amount == 0 || entries == null) return;
         int step = Math.max(1, (int) Math.ceil(Math.abs(amount) * 2.0));
@@ -29,7 +27,6 @@ public final class DDLCGameHistory {
         else olderOffset = Math.max(0, olderOffset - step);
     }
 
-    /** Returns true when the pointer is over the history viewport/scrollbar. */
     public boolean contains(Stage stage, float x, float y) {
         float vx = stage.vx(x), vy = stage.vy(y);
         return vx >= PANEL_X && vx <= PANEL_X + PANEL_W && vy >= PANEL_Y && vy <= PANEL_Y + PANEL_H;
@@ -37,8 +34,6 @@ public final class DDLCGameHistory {
 
     public void render(RenderBackend backend, Stage stage, ResourceProvider resources, List<?> rawEntries) {
         List<?> entries = rawEntries == null ? List.of() : rawEntries;
-        // A light translucent card is confined to the right pane; the game-menu
-        // background and left navigation rail remain visible and interactive.
         Draw.box(backend, stage, PANEL_X, PANEL_Y, PANEL_W, PANEL_H,
                 0xDDFDF8FB, 0x88B85F88, 2f);
         if (entries.isEmpty()) {
@@ -57,8 +52,6 @@ public final class DDLCGameHistory {
             if (entry == null) continue;
             if (y > PANEL_Y + PANEL_H - 52f) break;
             if (!entry.who().isBlank()) {
-                // Match the shared menu-title atlas and keep every speaker name white
-                // with a crisp pink edge instead of creating one atlas per character tint.
                 text(backend, stage, BOLD, entry.who(), PANEL_X + 30, y,
                         18f, 0xFFFFFFFF, true, 0xFFBB5599, 1.07f);
             }

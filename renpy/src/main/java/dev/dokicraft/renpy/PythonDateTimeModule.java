@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** Small, deterministic-surface compatibility module for Python's datetime API. */
 public final class PythonDateTimeModule {
     private PythonDateTimeModule() {}
 
@@ -20,9 +19,6 @@ public final class PythonDateTimeModule {
         DateType dateType = new DateType();
         DateTimeType dateTimeType = new DateTimeType();
         variables.registerValue("datetime", new DateTimeModule(dateTimeType, dateType));
-        // Import statements are currently no-op nodes in the Python subset parser.
-        // These aliases keep the common `from datetime import date/datetime` forms
-        // functional without executing a host-language import.
         variables.registerValue("date", dateType);
     }
 
@@ -44,8 +40,6 @@ public final class PythonDateTimeModule {
             return switch (name) {
                 case "datetime" -> dateTimeType;
                 case "date" -> dateType;
-                // Compatibility for `from datetime import datetime`, whose import
-                // statement is intentionally inert in the restricted parser.
                 case "now", "today" -> dateTimeType.getAttr(name);
                 default -> throw new RenPyException("AttributeError: module 'datetime' has no attribute '" + name + "'");
             };
@@ -150,7 +144,6 @@ public final class PythonDateTimeModule {
         @Override public String toString() { return value.toString(); }
     }
 
-    /** Python timedelta: normalized day/second/microsecond fields backed by java.time.Duration. */
     private record TimeDeltaValue(Duration value) implements PyObject {
         private static final long MICROS_PER_SECOND = 1_000_000L;
         private static final long MICROS_PER_DAY = 86_400L * MICROS_PER_SECOND;
@@ -206,7 +199,6 @@ public final class PythonDateTimeModule {
         throw new RenPyException("TypeError: datetime.now(tz) expects a timezone name or None");
     }
 
-    /** Python strftime directives used by DDLC and common scripts. */
     private static String strftime(ZonedDateTime value, String format) {
         StringBuilder out = new StringBuilder(format.length() + 16);
         for (int i = 0; i < format.length(); i++) {

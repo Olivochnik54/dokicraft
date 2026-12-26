@@ -2,11 +2,6 @@ package dev.dokicraft.resources;
 
 import java.util.*;
 
-/**
- * Первый провайдер, у которого есть файл, побеждает. Step 12.86: lookups are case-insensitive (all providers
- * normalise to lower case), tolerate a leading "game/", prefer translated "name_ru.ext" images, and fall back to a
- * file with the same base name anywhere in the archives (translation mods move fonts around).
- */
 public final class CompositeProvider implements ResourceProvider {
     private final List<ResourceProvider> providers = new ArrayList<>();
     private Map<String, String> byFileName;
@@ -29,11 +24,10 @@ public final class CompositeProvider implements ResourceProvider {
         return false;
     }
 
-    /** The real path that satisfies a request, or null. */
     public String resolve(String path) {
         String n = ResourcePaths.normalize(path);
         if (n.isEmpty()) return null;
-        if (ResourcePaths.isImage(n)) {                       // Russian packs ship "name_ru.png" next to "name.png"
+        if (ResourcePaths.isImage(n)) {
             int dot = n.lastIndexOf('.');
             if (dot > 0 && !n.substring(0, dot).endsWith("_ru")) {
                 String translated = n.substring(0, dot) + "_ru" + n.substring(dot);
@@ -43,7 +37,7 @@ public final class CompositeProvider implements ResourceProvider {
         if (has(n)) return n;
         if (n.startsWith("game/") && has(n.substring(5))) return n.substring(5);
         if (has("game/" + n)) return "game/" + n;
-        if (n.contains("/font") || n.endsWith(".ttf") || n.endsWith(".otf")) {   // fonts: same file name anywhere
+        if (n.contains("/font") || n.endsWith(".ttf") || n.endsWith(".otf")) {
             String found = fileNameIndex().get(n.substring(n.lastIndexOf('/') + 1));
             if (found != null) return found;
         }

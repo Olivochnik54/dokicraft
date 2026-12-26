@@ -3,11 +3,8 @@ package dev.dokicraft.renderer;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Перенос строк по словам с учётом шрифтов и стилей. Ширины — в виртуальных единицах. */
 public final class TextLayout {
-    /** gui.text_width: the dialogue column is 760 px wide. */
     public static final float TEXT_WIDTH = 760f;
-    /** Ren'Py kerning=8 of the `edited` style: extra pixels after every character. */
     public static final float EDITED_KERNING = 8f;
 
     public record Piece(String text, boolean bold, boolean italic, int color, int start,
@@ -44,7 +41,6 @@ public final class TextLayout {
                     current.clear(); x = 0;
                 }
                 if (trimmedWidth > maxWidth) {
-                    // A long glitch string without spaces: break it by width instead of overflowing the textbox.
                     int cut = 0;
                     while (cut < word.length()) {
                         int next = cut;
@@ -89,7 +85,6 @@ public final class TextLayout {
         return Draw.width(backend, stage, text, size, run.bold(), run.italic());
     }
 
-    /** Edited text is kerned: every character advances by its own width + 8 px. */
     static float editedWidth(RenderBackend backend, Stage stage, RichText.Run run, String text, float size) {
         float total = 0f;
         for (int i = 0; i < text.length(); ) {

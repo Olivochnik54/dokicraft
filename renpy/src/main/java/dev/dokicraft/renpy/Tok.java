@@ -3,7 +3,6 @@ package dev.dokicraft.renpy;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Токен и токенизатор одной логической строки (используется и для Python-выражений, и для команд Ren'Py). */
 public final class Tok {
     public enum T { NUM, STR, NAME, OP, END }
     public final T t;
@@ -24,7 +23,6 @@ public final class Tok {
             char c = src.charAt(i);
             if (Character.isWhitespace(c) || Character.isSpaceChar(c) || c == '\uFEFF') { i++; continue; }
             if (Character.isDigit(c) || (c == '.' && i + 1 < n && Character.isDigit(src.charAt(i + 1)))) {
-                // Image attributes such as `4r`, `2y5`, `3b` (show sayori 4r): digits glued to letters are a name.
                 if (Character.isDigit(c)) {
                     int k = i;
                     while (k < n && Character.isDigit(src.charAt(k))) k++;
@@ -40,7 +38,6 @@ public final class Tok {
                 int j = i; boolean flt = false;
                 while (j < n && (Character.isDigit(src.charAt(j)) || src.charAt(j) == '.' )) {
                     if (src.charAt(j) == '.') {
-                        // не съедать "1.real" как число с точкой, если дальше буква
                         if (j + 1 < n && Character.isLetter(src.charAt(j + 1))) break;
                         flt = true;
                     }
@@ -66,10 +63,9 @@ public final class Tok {
                 int j = i;
                 while (j < n && (Character.isLetterOrDigit(src.charAt(j)) || src.charAt(j) == '_')) j++;
                 String name = src.substring(i, j);
-                // префиксы строк r"", u"" ...
                 if (j < n && (src.charAt(j) == '"' || src.charAt(j) == '\'') && name.length() <= 2
                         && name.toLowerCase().chars().allMatch(ch -> "rubf".indexOf(ch) >= 0)) {
-                    i = j; continue; // строку разберёт следующая итерация, префикс отбрасываем
+                    i = j; continue;
                 }
                 out.add(new Tok(T.NAME, name, null));
                 i = j; continue;
@@ -84,8 +80,6 @@ public final class Tok {
                     char d = src.charAt(j);
                     if (d == '\\' && j + 1 < n) {
                         char e = src.charAt(j + 1);
-                        // Python's backslash-newline in a triple-quoted literal joins
-                        // physical lines without inserting a newline (common in DDLC poems).
                         if (triple && (e == '\n' || (e == '\r' && j + 2 < n && src.charAt(j + 2) == '\n'))) {
                             j += e == '\r' ? 3 : 2;
                             continue;

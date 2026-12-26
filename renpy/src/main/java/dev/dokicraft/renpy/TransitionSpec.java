@@ -3,7 +3,6 @@ package dev.dokicraft.renpy;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Описание перехода (with). Чистые данные — интерпретатор не знает, как их рисовать. */
 public record TransitionSpec(String kind, double time, double hold, double timeIn, int argb) {
     public static final TransitionSpec DISSOLVE = new TransitionSpec("dissolve", 0.5, 0, 0, 0xFF000000);
     public static final TransitionSpec FADE = new TransitionSpec("fade", 0.5, 0, 0.5, 0xFF000000);
@@ -14,18 +13,10 @@ public record TransitionSpec(String kind, double time, double hold, double timeI
     }
     public static TransitionSpec slide(String kind, double t) { return new TransitionSpec(kind, t, 0, 0, 0xFF000000); }
 
-    /** Ren'Py Pause(delay): a timed hold with no visual interpolation. */
     public static TransitionSpec pause(double delay) {
         return new TransitionSpec("pause", checkedDuration(delay), 0, 0, 0xFF000000);
     }
 
-    /**
-     * Reduces the common DDLC MultipleTransition sequences to the renderer's native
-     * dissolve/fade/pause primitives. The source sequence alternates scene, transition,
-     * scene, ...; supported intermediate scenes are booleans and Solid displayables.
-     * File-backed intermediate scenes are retained as a duration-preserving dissolve
-     * fallback rather than silently dropping the transition.
-     */
     public static TransitionSpec multiple(List<?> sequence) {
         if (sequence == null || sequence.size() < 3 || (sequence.size() & 1) == 0)
             throw new RenPyException("MultipleTransition expects an odd list of scene/transition items");
@@ -59,7 +50,6 @@ public record TransitionSpec(String kind, double time, double hold, double timeI
             }
         }
 
-        // The common DDLC form is old scene -> solid black -> hold -> new scene.
         if (simpleScenes && solidColor != null) {
             double out = 0, hold = 0, in = 0;
             if (Boolean.FALSE.equals(sequence.get(0))) {
@@ -85,17 +75,13 @@ public record TransitionSpec(String kind, double time, double hold, double timeI
                 }
                 return fade(0, hold, in, solidColor);
             }
-            // A sequence made only of the same Solid scene plus pauses is a timed solid hold.
             if (firstSolid == 0 && lastSolid == transitionCount) return fade(0, total, 0, solidColor);
         }
 
-        // A single old->new transition needs no composition.
         if (transitionCount == 1 && Boolean.FALSE.equals(sequence.get(0))
                 && Boolean.TRUE.equals(sequence.get(sequence.size() - 1)))
             return transitions.get(0);
 
-        // Unknown intermediate displayables cannot be reproduced by the current scene model.
-        // Keep their full duration instead of aborting initialization or losing the timing.
         return dissolve(total);
     }
 
@@ -105,6 +91,5 @@ public record TransitionSpec(String kind, double time, double hold, double timeI
         return value;
     }
 
-    /** Полная длительность в секундах. */
     public double total() { return "fade".equals(kind) ? time + hold + timeIn : time; }
 }

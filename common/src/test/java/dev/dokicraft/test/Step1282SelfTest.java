@@ -14,14 +14,12 @@ import dev.dokicraft.resources.PngWriter;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Step 12.82: executed Image.atl timelines, parameterized ATL transforms (dip/hop/sink), ATL pause. */
 public final class Step1282SelfTest {
     private static int passed, failed;
     private static void check(boolean ok, String name) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + name); } }
     private static boolean near(double a, double b) { return Math.abs(a - b) < 0.02; }
 
     public static void main(String[] args) {
-        // 1. Timeline maths: show, dissolve, hold, next frame, loop.
         ImageSource a = ImageSource.file("a.png"), b = ImageSource.file("b.png"), c = ImageSource.file("c.png");
         ImageSource tl = ImageSource.cues(List.of(new ImageSource.Cue(a, 1.0, 0.0),
                 new ImageSource.Cue(b, 1.0, 0.5), new ImageSource.Cue(c, 0.0, 0.5)), false);
@@ -33,7 +31,6 @@ public final class Step1282SelfTest {
         ImageSource loop = ImageSource.cues(List.of(new ImageSource.Cue(a, 1.0, 0.0), new ImageSource.Cue(b, 1.0, 0.0)), true);
         check(loop.cueAt(2.5).current().path().equals("a.png") && loop.cueAt(3.5).current().path().equals("b.png"), "repeat loops the timeline");
 
-        // 2. The scene manager shows an executed Image.atl and the frames are the nine stage files.
         MemoryProvider res = new MemoryProvider("t");
         byte[] png = PngWriter.encode(4, 4, new int[16]);
         List<ImageValue.Cue> stages = new ArrayList<>();
@@ -55,7 +52,6 @@ public final class Step1282SelfTest {
                     "stage " + order[i] + " is active at t=" + t);
         }
 
-        // 3. Parameterized ATL: dip(x, z) instantiated by a Show with arguments.
         String src = "transform dip(x, z):\n    xcenter x\n    zoom z\n    ypos 0.5\n    easein_quad 1.0 ypos 2.0\n"
                 + "transform sink(x, z):\n    xcenter x\n    zoom z\n    pause 0.5\n    linear 0.5 yoffset 100\n"
                 + "label start:\n    return\n";

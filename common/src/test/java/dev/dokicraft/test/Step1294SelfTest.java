@@ -12,7 +12,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-/** Step 12.94: bare colors, poem leak, ATL positions, front layer, moves, splash menu, Act 1 save rejection. */
 public final class Step1294SelfTest {
     private static int passed, failed;
     private static void check(boolean ok, String what) {

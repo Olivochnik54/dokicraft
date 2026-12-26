@@ -6,7 +6,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.zip.DeflaterOutputStream;
 
-/** Synthetic-only tests. No original DDLC assets or compiled scripts are required. */
 public final class RpycReaderSelfTest {
     private static int passed;
     private static int failed;
@@ -79,18 +78,18 @@ public final class RpycReaderSelfTest {
 
     private static byte[] fixturePickle() {
         Pickle p = new Pickle();
-        p.op(0x80); p.op(2);                       // PROTO 2
-        p.op('}'); p.op('q'); p.op(1);             // metadata dict, memo 1
+        p.op(0x80); p.op(2);
+        p.op('}'); p.op('q'); p.op(1);
         p.op('('); p.shortText("version"); p.op('K'); p.op(1);
         p.shortText("key"); p.shortText("fixture"); p.op('u');
-        p.op(']'); p.op('q'); p.op(2);             // statement list, memo 2
-        p.op('c'); p.raw("renpy.ast\nSay\n"); p.op(')'); p.op(0x81); // NEWOBJ
-        p.op('('); p.op('N'); p.op('}'); p.op('('); // state: (None, dict)
+        p.op(']'); p.op('q'); p.op(2);
+        p.op('c'); p.raw("renpy.ast\nSay\n"); p.op(')'); p.op(0x81);
+        p.op('('); p.op('N'); p.op('}'); p.op('(');
         p.shortText("who"); p.shortText("m");
         p.shortText("what"); p.unicode("synthetic line");
         p.shortText("linenumber"); p.op('J'); p.i32(42);
-        p.op('u'); p.op('t'); p.op('b'); p.op('a'); // SETITEMS, TUPLE, BUILD, APPEND
-        p.op(0x86); p.op('.');                    // TUPLE2, STOP
+        p.op('u'); p.op('t'); p.op('b'); p.op('a');
+        p.op(0x86); p.op('.');
         return p.bytes();
     }
 
@@ -102,9 +101,9 @@ public final class RpycReaderSelfTest {
         out.write("RENPY RPC2".getBytes(StandardCharsets.US_ASCII));
         le32(out, 1); le32(out, offset1); le32(out, compressed.length);
         le32(out, 2); le32(out, offset2); le32(out, compressed.length);
-        le32(out, 0); le32(out, 0); le32(out, 0); // table terminator
+        le32(out, 0); le32(out, 0); le32(out, 0);
         out.write(compressed); out.write(compressed);
-        out.write(new byte[16]);                  // opaque trailing bytes
+        out.write(new byte[16]);
         return out.toByteArray();
     }
 

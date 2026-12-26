@@ -12,7 +12,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** Regression checks for Step12_58's history API and RichText style parsing. */
 public final class Step1258HistoryAndTextSelfTest {
     private static int passed;
 

@@ -25,7 +25,6 @@ import java.util.Map;
 import java.util.HashSet;
 import java.util.Set;
 
-/** Реализация RenderBackend поверх GuiGraphicsExtractor (Minecraft 26.x), включая локальные TTF/OTF. */
 final class FabricRenderBackend implements RenderBackend, AutoCloseable {
     private static final String ALLER_REGULAR_FONT = "gui/font/aller_rg.ttf";
     private static final String ALLER_BOLD_FONT = "gui/font/aller_bd.ttf";
@@ -40,7 +39,6 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
     private record TextEntry(Identifier id, float drawWidth, float drawHeight,
                               int textureWidth, int textureHeight, float advance,
                               float topOffset, long bytes) {}
-    /** pixelSize = real on-screen glyph size (fontSize * windowHeight / 720), so one atlas per font/style/size. */
     private record GlyphAtlasKey(String font, int style, int pixelSize) {}
     private static final class UploadedGlyphAtlas implements AutoCloseable {
         final TtfGlyphAtlas atlas;
@@ -58,7 +56,6 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
     private String defaultFontKey;
     private final Set<String> warnedMissingFonts = new HashSet<>();
     private int w, h;
-    /** Physical framebuffer pixels per Minecraft GUI coordinate. */
     private float pixelScale = 1f;
     private long textCacheBytes;
     private final TextureCache tex;
@@ -69,27 +66,16 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
     private boolean uiGlyphAtlasesWarmed;
     private static final int MAX_TEXT_TEXTURES = 128;
     private static final long MAX_TEXT_TEXTURE_BYTES = 48L * 1024L * 1024L;
-    /** Rasterize above physical-pixel resolution, then integrate coverage once. */
     private static final int TEXT_SUPERSAMPLE = 4;
 
     FabricRenderBackend(TextureCache tex) { this.tex = tex; }
 
-    /**
-     * Warm the local font atlases when the screen is created, before its first
-     * disclaimer/menu frame is extracted. Minecraft constructs Screen instances on
-     * the client render thread, so dynamic glyph textures can be registered safely.
-     */
     void prewarm(String defaultFontKey) {
         this.defaultFontKey = defaultFontKey;
         refreshPixelScale();
         warmUiGlyphAtlases();
     }
 
-    /**
-     * Glyph-atlas textures replaced or evicted while a frame is being extracted may still be referenced by
-     * blits already recorded in that frame (they would draw as the white missing-texture square), so they
-     * are released one frame later, here, before the next extraction starts.
-     */
     private final java.util.List<Identifier> retiredTextures = new java.util.ArrayList<>();
 
     private void releaseRetiredTextures() {
@@ -103,14 +89,11 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
         this.g = g; this.font = font; this.w = w; this.h = h;
         this.defaultFontKey = defaultFontKey;
         refreshPixelScale();
-        // Fallback for unusual hosts that construct the screen before the client
-        // window/texture manager is ready. Normally prewarm() has already completed.
         warmUiGlyphAtlases();
     }
 
     private void refreshPixelScale() {
         var window = Minecraft.getInstance().getWindow();
-        // 26.3 separates the monitor's HiDPI density from Minecraft's selected GUI scale.
         float measured = window.getPixelDensity() * Math.max(1, window.getGuiScale());
         this.pixelScale = Float.isFinite(measured) ? Math.max(1f, Math.min(16f, measured)) : 1f;
     }
@@ -133,7 +116,6 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
 
     @Override public boolean image(String key, float x, float y, float width, float height, float alpha) {
         if (alpha <= 0f) return true;
-        // Opacity is a vertex tint on the one cached texture (monika_bg_highlight changes alpha every frame).
         return drawEntry(tex.get(key), x, y, width, height, Math.min(1f, alpha));
     }
 
@@ -160,7 +142,6 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
         return blitTintedEntry(entry, x, y, width, height, (a << 24) | 0xFFFFFF);
     }
 
-    /** Draws with the entry's GL_LINEAR sampler while preserving fractional position and size. */
     private boolean drawSmoothEntry(TextureCache.Entry entry, float x, float y, float width, float height) {
         if (entry == null || width <= 0f || height <= 0f) return false;
         AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(entry.id());
@@ -177,7 +158,6 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
         return true;
     }
 
-    /** Alpha-tinted fallback for transitions; matrix transforms retain subpixel placement. */
     private boolean blitTintedEntry(TextureCache.Entry entry, float x, float y, float width, float height, int tint) {
         if (entry == null || width <= 0f || height <= 0f) return false;
         g.pose().pushMatrix();
@@ -208,18 +188,11 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
         return e == null ? null : new int[]{e.w(), e.h()};
     }
 
-    /** Draw a text atlas aligned to the physical framebuffer pixel grid. */
     private boolean blitTextTexture(TextEntry entry, float x, float y) {
         AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(entry.id());
         if (texture == null || texture.getTextureView() == null || texture.getSampler() == null) return false;
         float dx = Math.round(x * pixelScale) / pixelScale;
-        // The large Zalgo safety canvas reserves empty pixels above the ascent.
-        // Subtract that pad here so ordinary Aller/menu/dialogue text keeps its
-        // established top baseline instead of being shifted down on every screen.
         float dy = Math.round((y - entry.topOffset()) * pixelScale) / pixelScale;
-        // GuiGraphicsExtractor.blit uses integer endpoints in 26.3. Draw in physical
-        // pixel coordinates under an inverse-scale pose transform instead of rounding
-        // the size down to GUI pixels and asking Minecraft to enlarge a fuzzy bitmap.
         g.pose().pushMatrix();
         try {
             g.pose().translate(dx, dy);
@@ -320,7 +293,6 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
         if (uploaded == null) return;
         float radius = outlineWidthPx * pixelScale / ((sizePx * pixelScale) / atlasPx);
         String text = safeUiText(s);
-        // The first line in a style also bakes printable ASCII.
         if (primedOutlines.add(selected + '|' + bold + italic + atlasPx + '|' + radius)) {
             StringBuilder ascii = new StringBuilder(text);
             for (char c = 32; c < 127; c++) ascii.append(c);
@@ -331,22 +303,15 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
         refreshGlyphAtlasTextures(uploaded);
     }
 
-    /** TTF is rendered from a reusable glyph atlas rather than one GPU texture per string. */
     private boolean drawGlyphRun(String fontKey, String text, float x, float y, float sizePx,
                                  int argb, boolean bold, boolean italic, int outlineArgb,
                                  float outlineWidthPx) {
-        // 1x alpha glyphs are baked at the real screen size: fontSize * windowHeight / 720 physical pixels
-        // (the 720-high virtual stage fills the window, so that equals sizePx * pixelScale). They are then
-        // drawn 1:1 with GL_LINEAR, so there is no up/down-scaling and no pixel stairs.
         int atlasPx = atlasPixelSize(sizePx);
-        float scale = (sizePx * pixelScale) / atlasPx;     // ~1.0 (only absorbs the rounding of atlasPx)
-        // One white alpha atlas per font/style/size serves every colour and outline: the outline
-        // is a dilated glyph baked into the same atlas and drawn once in the outline colour.
+        float scale = (sizePx * pixelScale) / atlasPx;
         boolean outlined = outlineWidthPx > 0.001f && ((outlineArgb >>> 24) & 255) > 0;
         UploadedGlyphAtlas uploaded = glyphAtlas(fontKey, bold, italic, atlasPx);
         if (uploaded == null) return false;
         java.util.List<TtfGlyphAtlas.Placement> placements = uploaded.atlas.layout(text);
-        // The outline is one dilated silhouette per glyph, drawn once: no stacked translucent copies.
         java.util.List<TtfGlyphAtlas.Placement> rims = new java.util.ArrayList<>();
         if (outlined) {
             float radius = outlineWidthPx * pixelScale / scale;
@@ -355,8 +320,6 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
                 if (rim != null) rims.add(new TtfGlyphAtlas.Placement(rim, p.x(), p.y(), p.advance()));
             }
         }
-        // layout() / outlineGlyph() may have baked new bitmaps; refresh the GPU page
-        // before drawing this same run so the first frame is complete.
         refreshGlyphAtlasTextures(uploaded);
         float baseline = y * pixelScale + uploaded.atlas.ascent() * scale;
         drawGlyphQuads(uploaded, rims, x, baseline, scale, 0f, 0f, outlineArgb);
@@ -364,7 +327,6 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
         return true;
     }
 
-    /** Draws the run once, tinted, shifted by (dx, dy) physical pixels. */
     private void drawGlyphQuads(UploadedGlyphAtlas uploaded, java.util.List<TtfGlyphAtlas.Placement> placements,
                                 float x, float baseline, float scale, float dx, float dy, int tint) {
         for (TtfGlyphAtlas.Placement placement : placements) {
@@ -379,10 +341,8 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
             if (texture == null || texture.getTextureView() == null || texture.getSampler() == null) continue;
             g.pose().pushMatrix();
             try {
-                // Keep physical-pixel coordinates fractional until the final textured quad.
                 g.pose().translate(glyphX / pixelScale, glyphY / pixelScale);
-                // This Identifier overload takes SOURCE PIXEL COORDINATES and a tint colour.
-                float quad = scale / pixelScale / uploaded.atlas.bakeScale();   // 2x bitmap -> 1x quad (GL_LINEAR minification)
+                float quad = scale / pixelScale / uploaded.atlas.bakeScale();
                 g.pose().scale(quad, quad);
                 g.blit(RenderPipelines.GUI_TEXTURED, uploaded.textures.get(glyph.page()),
                         0, 0, region.x(), region.y(), region.width(), region.height(),
@@ -398,14 +358,10 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
         uiGlyphAtlasesWarmed = true;
         String regular = defaultFontKey == null || defaultFontKey.isBlank()
                 ? ALLER_REGULAR_FONT : defaultFontKey;
-        // Shared unoutlined masks (fill colour is tinted at draw time).
         warmGlyphAtlas(regular, false, 24f, 0xFFFFFFFF, 0, 0f);
         warmGlyphAtlas(regular, true, 24f, 0xFFFFFFFF, 0, 0f);
-        // Dialogue body and universal speaker namebox styles.
         warmGlyphAtlas(ALLER_REGULAR_FONT, false, 24f, 0xFFFFFFFF, 0xFF1A1A1A, 2.25f);
         warmGlyphAtlas(RIFFIC_BOLD_FONT, true, 24f, 0xFFFFFFFF, 0xFFBB5599, 3.25f);
-        // Prewarm common menu button sizes (default menu theme uses 38px;
-        // compact navigation themes commonly use 30/31px). Avoid first-hover hitches.
         warmGlyphAtlas(RIFFIC_BOLD_FONT, true, 30f, 0xFFFFFFFF, 0xFFBB5599, 3.5f);
         warmGlyphAtlas(RIFFIC_BOLD_FONT, true, 31f, 0xFFFFFFFF, 0xFFBB5599, 3.5f);
         warmGlyphAtlas(RIFFIC_BOLD_FONT, true, 38f, 0xFFFFFFFF, 0xFFBB5599, 3.5f);
@@ -420,7 +376,6 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
         glyphAtlas(fontKey, bold, false, atlasPixelSize(sizePx));
     }
 
-    /** Physical glyph size in pixels: fontSize * windowHeight / 720 (== sizePx * pixelScale on the fitted stage). */
     private int atlasPixelSize(float sizePx) {
         return Math.max(4, Math.min(256, Math.round(sizePx * pixelScale)));
     }
@@ -460,7 +415,7 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
 
     private void refreshGlyphAtlasTextures(UploadedGlyphAtlas uploaded) {
         if (uploaded.uploadedRevision == uploaded.atlas.revision() && !uploaded.textures.isEmpty()) return;
-        retiredTextures.addAll(uploaded.textures);   // released next frame, not while blits are queued
+        retiredTextures.addAll(uploaded.textures);
         uploaded.textures.clear();
         try {
             for (TtfGlyphAtlas.Page page : uploaded.atlas.pages()) {
@@ -533,9 +488,6 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
         java.awt.Font face = fontFace(fontKey);
         if (face == null) return null;
 
-        // The Minecraft GUI is rendered into the physical framebuffer at pixelScale.
-        // Rasterize above that resolution and keep the result at physical-pixel size;
-        // otherwise the GUI-scale transform enlarges a low-resolution glyph bitmap.
         float rasterScale = pixelScale * TEXT_SUPERSAMPLE;
         float rasterSize = Math.max(1f, sizePx) * rasterScale;
         java.awt.Font drawFont = face.deriveFont(style(bold || isAllerBoldKey(fontKey), italic), rasterSize);
@@ -548,9 +500,6 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
             java.awt.FontMetrics fm = measure.getFontMetrics();
             advance = FontSpacing.measure(measure, text, compactSpaces);
             int horizontalPad = 3 * (int) Math.ceil(rasterScale);
-            // Combining/Zalgo marks can extend well above and below the nominal
-            // font metrics. Reserve a size-proportional vertical canvas and shift
-            // the baseline down so AWT/Minecraft texture clipping does not crop them.
             int verticalPad = Math.min(256, (int) Math.ceil(rasterSize * 0.62f)
                     + (int) Math.ceil(rasterScale));
             topOffset = verticalPad / rasterScale;
@@ -558,17 +507,12 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
             height = roundUpToScale(Math.max(1, fm.getHeight() + 2 * verticalPad));
             ascent = fm.getAscent() + verticalPad;
         } finally { measure.dispose(); scratch.flush(); }
-        // Never allocate a glyph bitmap whose dimensions are driven by untrusted
-        // exception text or an accidental binary dump. The caller still has the
-        // Minecraft-font fallback available when the selected local font is huge.
         if (width > MAX_TEXT_RASTER_WIDTH || height > MAX_TEXT_RASTER_HEIGHT
                 || (long) width * height > MAX_TEXT_RASTER_PIXELS) return null;
 
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         Graphics2D draw = image.createGraphics();
         try {
-            // Supersampling supplies edge coverage. Turning off AWT's own text AA avoids
-            // filtering the glyph twice when the coverage is integrated below.
             draw.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
             draw.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             draw.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
@@ -585,8 +529,6 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
 
         BufferedImage physicalPixels = null;
         try {
-            // One coverage-aware reduction from supersampled font geometry to the exact
-            // physical pixel dimensions the Minecraft framebuffer will display.
             physicalPixels = GlyphCoverageFilter.downsample(image, TEXT_SUPERSAMPLE);
             ByteArrayOutputStream png = new ByteArrayOutputStream();
             ImageIO.write(physicalPixels, "png", png);
@@ -644,8 +586,6 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
         String cacheKey = key.replace('\\', '/').toLowerCase(java.util.Locale.ROOT);
         if (fontFaces.containsKey(cacheKey)) return fontFaces.get(cacheKey);
         byte[] bytes = tex.readBytes(cacheKey);
-        // Prefer the actual local Riffic Free Bold face. If an older/custom fonts.rpa
-        // omits it, use Aller Bold, then synthesize bold from Aller Regular.
         if (bytes == null && isRifficBoldKey(cacheKey)) bytes = tex.readBytes(ALLER_BOLD_FONT);
         if (bytes == null && (isAllerBoldKey(cacheKey) || isRifficBoldKey(cacheKey)))
             bytes = tex.readBytes(ALLER_REGULAR_FONT);
@@ -655,7 +595,7 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
             try { found = java.awt.Font.createFont(java.awt.Font.TRUETYPE_FONT, new ByteArrayInputStream(bytes)); }
             catch (Exception ignored) {
                 try { found = java.awt.Font.createFont(java.awt.Font.TYPE1_FONT, new ByteArrayInputStream(bytes)); }
-                catch (Exception ignoredAgain) { /* no local face; caller logs and avoids a Minecraft-font substitution */ }
+                catch (Exception ignoredAgain) { }
             }
         }
         fontFaces.put(cacheKey, found);

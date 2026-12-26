@@ -1,6 +1,5 @@
 package dev.dokicraft.renderer;
 
-/** Рисование в виртуальных координатах. */
 public final class Draw {
     public static void rect(RenderBackend b, Stage st, float x, float y, float w, float h, int argb) {
         b.fill(Math.round(st.x(x)), Math.round(st.y(y)), Math.round(st.x(x + w)), Math.round(st.y(y + h)), argb);

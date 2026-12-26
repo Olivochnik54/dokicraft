@@ -13,7 +13,6 @@ import dev.dokicraft.resources.PngWriter;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Step 12.81: Act 2 weekend stages 1a..3c and the yuri stab_6 composite layers. */
 public final class Step1281SelfTest {
     private static int passed, failed;
     private static void check(boolean ok, String name) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + name); } }
@@ -46,7 +45,6 @@ public final class Step1281SelfTest {
             manager.hide(tag);
         }
 
-        // A composite layer that names a registered displayable instead of a file.
         manager.defineImage(List.of("yuri", "stab_6x"), new ImageValue.Composite(960, 960, List.of(
                 new ImageValue.Layer(0, 0, "yuri stab_6"),
                 new ImageValue.Layer(0, 0, "yuri stab_6_eyes"),

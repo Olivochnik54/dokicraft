@@ -13,7 +13,6 @@ import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Step 12.79: window auto parsing, colour matrices, slot thumbnails. */
 public final class Step1279SelfTest {
     private static int passed, failed;
     private static void check(boolean ok, String name) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + name); } }
@@ -27,7 +26,6 @@ public final class Step1279SelfTest {
     }
 
     public static void main(String[] args) throws Exception {
-        // 1. `window auto` family parses instead of being skipped.
         Script script = new Script();
         String src = "label t:\n    window auto\n    window auto hide\n    window auto show\n"
                 + "    window hide(Dissolve(0.5))\n    window show\n    window hide\n    \"done\"\n";
@@ -36,7 +34,6 @@ public final class Step1279SelfTest {
             check(true, "window auto / auto hide / auto show / hide(transition) parse");
         } catch (RuntimeException e) { check(false, "window forms parse: " + e.getMessage()); }
 
-        // 2. Colour matrices.
         ColorMatrix gray = ColorMatrix.saturation(0, 0.2126, 0.7152, 0.0722);
         int red = gray.apply(0xFFFF0000);
         int r = (red >> 16) & 255, g = (red >> 8) & 255, b = red & 255;
@@ -58,7 +55,6 @@ public final class Step1279SelfTest {
                 "a colour-matrix child inside LiveComposite is accepted");
         check(vars.eval("TintMatrix(\"#ff8800\")") instanceof ColorMatrix, "TintMatrix(color) is available");
 
-        // 3. Thumbnail renderer: 256x144 PNG, scene pixels only.
         MemoryProvider res = new MemoryProvider("t").put("images/bg/red.png", solidPng(1280, 720, 0xFF0000));
         ThumbnailRenderer thumb = new ThumbnailRenderer(res);
         thumb.image("images/bg/red.png", 0, 0, 256, 144, 1f);
@@ -67,7 +63,6 @@ public final class Step1279SelfTest {
         check(out.getWidth() == 256 && out.getHeight() == 144, "thumbnail is 256x144");
         check((out.getRGB(128, 72) & 0xFFFFFF) == 0xFF0000, "thumbnail contains the scene image");
 
-        // 4. Thumbnail storage beside slot-N.json.
         Path dir = Files.createTempDirectory("doki1279");
         DDLCStorage storage = new DDLCStorage(dir);
         byte[] png = solidPng(256, 144, 0x00FF00);

@@ -19,7 +19,6 @@ import java.awt.Font;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Fast, focused regression suite for Step12_74 (does not run EngineSelfTest). */
 public final class Step1274TargetedSelfTest {
     private static int passed;
     private static int failed;

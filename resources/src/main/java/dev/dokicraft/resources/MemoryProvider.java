@@ -2,7 +2,6 @@ package dev.dokicraft.resources;
 
 import java.util.*;
 
-/** Ресурсы в памяти (тестовая игра, юнит-тесты). */
 public class MemoryProvider implements ResourceProvider {
     private final String id;
     private final Map<String, byte[]> files = new LinkedHashMap<>();

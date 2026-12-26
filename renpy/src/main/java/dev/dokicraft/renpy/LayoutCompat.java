@@ -1,10 +1,5 @@
 package dev.dokicraft.renpy;
 
-/**
- * Stand-in for the legacy Ren'Py {@code layout} module that translated or modified gui.rpy files call
- * (for example {@code layout.is_rtl()} on gui.rpy:424). Direction queries answer "left to right"; every other
- * helper is an inert callable so an unknown layout.* call can never abort a script with a NameError/AttributeError.
- */
 public final class LayoutCompat implements PyObject {
     @Override public Object getAttr(String name) {
         return switch (name) {
@@ -15,5 +10,5 @@ public final class LayoutCompat implements PyObject {
         };
     }
 
-    @Override public void setAttr(String name, Object value) { /* read-only compatibility shim */ }
+    @Override public void setAttr(String name, Object value) { }
 }

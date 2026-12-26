@@ -15,7 +15,6 @@ import dev.dokicraft.renpy.TransitionSpec;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Fast Step12_75 regression checks for true sprite exits and the 2s DDLC menu intro. */
 public final class Step1275AlphaMenuSelfTest {
     private static int passed;
     private static int failed;
@@ -71,8 +70,6 @@ public final class Step1275AlphaMenuSelfTest {
         check(Math.abs(scene.exitingSprites().get(0).alpha(scene.clock) - 1f) < 0.001f,
                 "bare hide starts fully opaque");
 
-        // A new dialogue interaction commits pending scene changes; the exit animation
-        // is independently owned and must survive that commit.
         scene.commit();
         check(scene.exitingSprites().size() == 1, "bare hide fade survives interaction commit");
         scene.tick(0.175);
@@ -128,7 +125,6 @@ public final class Step1275AlphaMenuSelfTest {
                 new MenuTheme.Buttons("text", 70f, 330f, 54f, 38f, 0xFFFFFFFF, 0xFFFFF0A0, 0xFFBB5599),
                 "gui/logo.png", "gui/font/aller_rg.ttf", null, null, null,
                 "gui/menu_particle.png",
-                // Deliberately shuffled: DDLCMenu must impose Yuri -> Natsuki -> Sayori -> Monika.
                 List.of(
                         new MenuTheme.CharacterArt("gui/menu_art_m.png", 1080f, 720f, 600f, 0f, 0.6f, 0f, 2f),
                         new MenuTheme.CharacterArt("gui/menu_art_s.png", 760f, 720f, 600f, 0f, 0.6f, 0f, 2f),
@@ -165,7 +161,6 @@ public final class Step1275AlphaMenuSelfTest {
         check(Math.abs(menu.navigationSlideOffsetForTest()) < 0.01f,
                 "nav panel reaches its resting position at 650ms");
 
-        // Reach the end of the cascade (last character starts at .78 and lasts .57s).
         menu.update(0.70);
         capture.images.clear();
         menu.render(capture, stage);
@@ -177,7 +172,6 @@ public final class Step1275AlphaMenuSelfTest {
                 "characters appear in the required Yuri, Natsuki, Sayori, Monika order");
         check(characters.size() == 4, "all four character portraits have completed the overlapping cascade by 1.35s");
 
-        // At exactly the logo landing time the logo is at its final 115,20 / 265x265 position.
         menu.update(0.61);
         capture.images.clear();
         menu.render(capture, stage);

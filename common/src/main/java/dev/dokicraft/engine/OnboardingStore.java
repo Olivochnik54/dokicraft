@@ -7,7 +7,6 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** First-run state kept in {@code <dokicraft dir>/launcher.json}: onboarding done + default launch mode. */
 public final class OnboardingStore {
     public static final String MINECRAFT = "minecraft", DDLC = "ddlc";
     private final Path file;
@@ -22,7 +21,7 @@ public final class OnboardingStore {
                 done = Boolean.TRUE.equals(m.get("onboardingDone"));
                 if (DDLC.equals(m.get("launchMode"))) launchMode = DDLC;
             }
-        } catch (IOException | RuntimeException ignored) { /* treat an unreadable file as a first run */ }
+        } catch (IOException | RuntimeException ignored) { }
     }
 
     public boolean done() { return done; }
@@ -38,6 +37,6 @@ public final class OnboardingStore {
             m.put("onboardingDone", Boolean.TRUE);
             m.put("launchMode", launchMode);
             Files.writeString(file, Json.writePretty(m), StandardCharsets.UTF_8);
-        } catch (IOException e) { /* the choice still applies for this session */ }
+        } catch (IOException e) { }
     }
 }

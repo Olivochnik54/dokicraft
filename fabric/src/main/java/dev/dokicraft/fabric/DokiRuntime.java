@@ -17,7 +17,6 @@ import java.nio.file.Paths;
 import java.nio.IntBuffer;
 import java.lang.reflect.Method;
 
-/** Единственный экземпляр движка на клиент. Экраны создаются и уничтожаются, сессия живёт. */
 final class DokiRuntime {
     static final Logger LOG = LoggerFactory.getLogger("dokicraft");
     private static VnSession session;
@@ -26,7 +25,6 @@ final class DokiRuntime {
     private static boolean cursorWarpWarningLogged;
     private static boolean cursorWarpLogged;
     private static boolean mouseSyncWarningLogged;
-    /** User explicitly chose the vanilla Minecraft main menu from the release setup screen. */
     private static boolean vanillaTitleSelected;
 
     static VnSession session() {
@@ -41,7 +39,6 @@ final class DokiRuntime {
                         new VnSession.Host() {
                             @Override public void quit() { McBridge.quitGame(Minecraft.getInstance()); }
 
-                            /** The player's current binding for the Minecraft <-> DDLC switch (first-run screen). */
                             @Override public String toggleKeyLabel() {
                                 try {
                                     KeyMapping key = DokiCraftClient.toggleKeyMapping();
@@ -62,7 +59,6 @@ final class DokiRuntime {
                                         }
                                         return;
                                     }
-                                    // 26.3 runs on SDL3; reflection keeps both bindings optional at compile time.
                                     if (warpWithSdl(mcWindow, handle, guiX, guiY)) {
                                         if (!cursorWarpLogged) {
                                             cursorWarpLogged = true;
@@ -74,10 +70,6 @@ final class DokiRuntime {
                                     try (MemoryStack stack = MemoryStack.stackPush()) {
                                         IntBuffer windowWidth = stack.mallocInt(1);
                                         IntBuffer windowHeight = stack.mallocInt(1);
-                                        // GLFW is supplied by the Minecraft client at runtime, but some
-                                        // Loom/Minecraft versions do not expose lwjgl-glfw on the mod
-                                        // compile classpath. Resolve its binding reflectively so the mod
-                                        // does not need a separate compile-time GLFW dependency.
                                         Class<?> glfw = Class.forName("org.lwjgl.glfw.GLFW");
                                         Method getWindowSize = glfw.getMethod(
                                                 "glfwGetWindowSize", long.class, IntBuffer.class, IntBuffer.class);
@@ -120,7 +112,6 @@ final class DokiRuntime {
         return session;
     }
 
-    /** SDL_WarpMouseInWindow for RigMouse; false when this client has no SDL binding (pre-26.3). */
     private static boolean warpWithSdl(com.mojang.blaze3d.platform.Window window, long handle, double guiX, double guiY)
             throws ReflectiveOperationException {
         Class<?> mouse, video;
@@ -140,7 +131,6 @@ final class DokiRuntime {
         }
     }
 
-    /** Keeps Minecraft's own pointer position in step, in case the warp produces no motion event. */
     private static void syncMouseHandler(float windowX, float windowY) {
         try {
             Object handler = Minecraft.getInstance().mouseHandler;
@@ -157,7 +147,6 @@ final class DokiRuntime {
         }
     }
 
-    /** The vanilla option is what F11 flips too; setting it keeps both in step and persists the choice. */
     private static boolean setFullscreenOption(Minecraft mc, boolean fullscreen) {
         try {
             Object options = mc.options;
@@ -171,7 +160,6 @@ final class DokiRuntime {
         }
     }
 
-    /** Reflective bridge for Minecraft's version-sensitive Window fullscreen accessors. */
     static boolean isFullscreen(Minecraft mc) {
         Object window = mc.getWindow();
         for (String name : new String[]{"isFullscreen", "isFullScreen"}) {
@@ -209,10 +197,6 @@ final class DokiRuntime {
 
     static TextureCache textures() { return textures; }
     static boolean available() { return session() != null; }
-    /**
-     * The DDLC menu opens over the title screen on the first run (onboarding) and whenever the player chose
-     * "Start in the DDLC menu"; the default is the vanilla Minecraft title screen.
-     */
     static boolean shouldInjectDokiMenu() {
         if (vanillaTitleSelected) return false;
         VnSession active = session();
@@ -220,12 +204,10 @@ final class DokiRuntime {
     }
     static void markVanillaTitleSelected() { vanillaTitleSelected = true; }
 
-    /** True when the player has selected vanilla Minecraft and the DokiCraft return button is relevant. */
     static boolean shouldShowTitleButton() {
         return available() && !shouldInjectDokiMenu();
     }
 
-    /** Reopen DokiCraft from the title-screen button without resetting the interpreter. */
     static void openFromMinecraft(Minecraft mc) {
         VnSession active = session();
         if (active == null) return;
@@ -234,20 +216,12 @@ final class DokiRuntime {
         McBridge.showScreen(mc, new DokiScreen(active));
     }
 
-    /**
-     * Consume the registered Controls mapping only while the player is actually
-     * in a world with no other Minecraft screen open. The title screen deliberately
-     * uses its explicit DokiCraft button instead of binding O a second time.
-     */
     static void pollResumeShortcut(Minecraft mc, KeyMapping keyMapping) {
         if (keyMapping == null) return;
-        // Active DokiScreen handles the physical event synchronously in keyPressed.
-        // Do not drain its queue here before the configured mapping is matched.
         if (mc.gui.screen() instanceof DokiScreen) return;
         boolean inWorld = mc.level != null && mc.gui.screen() == null;
         if (!inWorld) {
-            // Drop stale clicks from title/other screens without acting on them.
-            while (keyMapping.consumeClick()) { /* ignored outside the world */ }
+            while (keyMapping.consumeClick()) { }
             return;
         }
         while (keyMapping.consumeClick()) {
@@ -261,17 +235,11 @@ final class DokiRuntime {
     }
 
 
-    /**
-     * Handles the configured DokiCraft key from inside an active VN Screen.
-     * KeyMapping.matches(KeyEvent) is preferred when the current MC mapping exposes
-     * it; reflective key-value comparison is a compatibility fallback for 26.x
-     * versions which expose the bound InputConstants.Key directly instead.
-     */
     static boolean handleToggleShortcut(Minecraft mc, KeyEvent event, KeyMapping keyMapping) {
         if (mc == null || event == null || keyMapping == null || !(mc.gui.screen() instanceof DokiScreen))
             return false;
         if (!matchesConfiguredKey(keyMapping, event)) return false;
-        while (keyMapping.consumeClick()) { /* drain any queued duplicate */ }
+        while (keyMapping.consumeClick()) { }
         VnSession active = session;
         if (active == null) return false;
         active.returnToMinecraft();
@@ -279,8 +247,6 @@ final class DokiRuntime {
     }
 
     private static boolean matchesConfiguredKey(KeyMapping mapping, KeyEvent event) {
-        // Keep modifier semantics (Ctrl/Alt/etc.) when the platform API provides a
-        // direct matches(event) method.
         for (Method method : mapping.getClass().getMethods()) {
             if (!method.getName().equals("matches") || method.getParameterCount() != 1) continue;
             Class<?> parameter = method.getParameterTypes()[0];
@@ -290,8 +256,6 @@ final class DokiRuntime {
                 if (result instanceof Boolean matched) return matched;
             } catch (ReflectiveOperationException | RuntimeException ignored) { }
         }
-        // MC 26.x exposes KeyMapping.key() -> InputConstants.Key and KeyEvent.key()
-        // as an SDL scancode. Read it without binding this adapter to mapping names.
         try {
             Object bound = null;
             for (String accessor : new String[]{"key", "getKey"}) {
@@ -311,7 +275,6 @@ final class DokiRuntime {
         }
     }
 
-    /** Resolve the mapped Window handle without binding this adapter to one MC name mapping. */
     private static long glfwHandle(Object window) throws ReflectiveOperationException {
         for (String methodName : new String[]{"getWindow", "handle", "getHandle"}) {
             try {

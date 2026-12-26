@@ -5,7 +5,6 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.stream.Stream;
 
-/** Ресурсы из обычной папки (например, game/ локальной копии игры или пользовательский пакет). */
 public final class DirectoryProvider implements ResourceProvider {
     private final Path root;
     private final Map<String, Path> index = new LinkedHashMap<>();

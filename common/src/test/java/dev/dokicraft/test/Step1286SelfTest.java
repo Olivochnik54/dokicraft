@@ -12,7 +12,6 @@ import java.awt.Font;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Step 12.86: dynamic y_kill, console typing, fonts/wrap, RigMouse geometry, translation-friendly lookups. */
 public final class Step1286SelfTest {
     private static int passed, failed;
     private static void check(boolean ok, String name) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + name); } }
@@ -27,7 +26,6 @@ public final class Step1286SelfTest {
         res.put("game/gui/font/Comic.TTF", new byte[]{1});
         AudioMixer mixer = new AudioMixer(new NullAudioBackend(), new VnSettings(), res, x -> {});
 
-        // 1. y_kill stages change live while the script only writes persistent.yuri_kill
         RenPyVariables vars = new RenPyVariables();
         Script script = new Script();
         int[] values = {0, 300, 500, 680, 800, 950, 1130, 1200, 1400};
@@ -44,14 +42,13 @@ public final class Step1286SelfTest {
         String[] stages = {"1a", "1b", "1c", "2a", "2b", "2c", "3a", "3b", "3c"};
         boolean all = y != null;
         for (int i = 0; all && i < stages.length; i++) {
-            it.step();                       // runs the script's `persistent.yuri_kill = N` up to the next pause
-            mgr.scene.tick(0.05);            // one rendered frame: the sprite re-reads the counter by itself
+            it.step();
+            mgr.scene.tick(0.05);
             all = y.source.path() != null && y.source.path().endsWith("/" + stages[i] + ".png");
             if (!all) System.out.println("  stage " + stages[i] + " got " + y.source.path());
         }
         check(all, "nine y_kill stages 1a..3c switch every frame without re-showing");
 
-        // 1b. console.rpy: updateconsole_old prints the command one character per pause
         MemoryProvider cres = new MemoryProvider("c");
         RenPyVariables cvars = new RenPyVariables();
         Script cscript = new Script();
@@ -100,7 +97,6 @@ label updateconsole_old(text="", proceed=""):
         Sprite cbg = cmgr.scene.find("console_bg");
         check(cbg != null || typed.size() > 0, "console_bg is shown with the console");
 
-        // 1c. credits: transforms reference each other by name and `7.8` is a pause
         RenPyVariables tvars = new RenPyVariables();
         Script tscript = new Script();
         new RenPyParser(tscript).parse("credits.rpy", """
@@ -135,12 +131,10 @@ label start:
         check(t2 != null && ((Number) t2.transform.at(5).props.get("yoffset")).intValue() == 940
                 && ((Number) t2.transform.at(30).props.get("yoffset")).intValue() == -180, "credits_sticker_1 waits 7.8 s then scrolls");
 
-        // 2. translation-friendly lookups
         CompositeProvider comp = new CompositeProvider().add(res);
         check("images/gui/button_ru.png".equals(comp.resolve("images/GUI/Button.png")), "_ru.png preferred, case-insensitive");
         check(comp.exists("gui/font/comic.ttf") && comp.exists("gui/font/aller_rg.ttf") == false, "game/ prefix + font by file name; missing aller_rg is just absent");
 
-        // 3. glitch glyphs share one advanceX; real-size atlas
         TtfGlyphAtlas atlas = new TtfGlyphAtlas(new Font("SansSerif", Font.PLAIN, 12), false, false, 30f);
         check(atlas.realSize() && Math.abs(atlas.rasterSize() - 30f) < 0.01f, "atlas baked at real pixel size");
         float adv = atlas.glitchAdvance();
@@ -148,7 +142,6 @@ label start:
         for (int i = 0; i < 64; i++) same &= Math.abs(atlas.glitchGlyph(i).advance() - adv) < 0.001f;
         check(same, "64 glitch glyphs share one advanceX");
 
-        // 4. long glitch string without spaces is force-wrapped at 760 px
         RenderBackend mb = (RenderBackend) java.lang.reflect.Proxy.newProxyInstance(
                 RenderBackend.class.getClassLoader(), new Class<?>[]{RenderBackend.class}, (proxy, m, a2) -> {
                     if (m.getName().equals("textWidth")) return ((String) a2[0]).length() * 10f;

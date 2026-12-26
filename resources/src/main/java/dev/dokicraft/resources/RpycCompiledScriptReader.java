@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** Joins RPC2 slot extraction with the inert protocol-2 pickle reader. */
 public final class RpycCompiledScriptReader {
     private RpycCompiledScriptReader() {}
 
@@ -32,7 +31,6 @@ public final class RpycCompiledScriptReader {
         }
     }
 
-    /** Read every numbered slot. Slot order is preserved; no preferred slot is guessed. */
     public static List<CompiledSlot> read(byte[] rpc2) throws IOException {
         List<RpycContainerReader.Slot> rawSlots = RpycContainerReader.read(rpc2);
         List<CompiledSlot> result = new ArrayList<>(rawSlots.size());
@@ -48,7 +46,6 @@ public final class RpycCompiledScriptReader {
     }
 
 
-    /** Decode one chosen slot only; useful when loading a real game with two large RPC2 streams. */
     public static CompiledSlot readSlot(byte[] rpc2, int slotNumber) throws IOException {
         RpycContainerReader.Slot raw = RpycContainerReader.readSlot(rpc2, slotNumber);
         try {
@@ -59,7 +56,6 @@ public final class RpycCompiledScriptReader {
         }
     }
 
-    /** Small privacy-safe summary: class names and counts only, never dialogue or expressions. */
     public static String summarize(List<CompiledSlot> slots) {
         StringBuilder out = new StringBuilder("DokiCraft compiled-script summary\n");
         for (CompiledSlot slot : slots) {

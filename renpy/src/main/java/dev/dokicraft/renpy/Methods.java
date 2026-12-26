@@ -2,14 +2,12 @@ package dev.dokicraft.renpy;
 
 import java.util.*;
 
-/** Небольшой набор методов str/list/dict для сценариев. */
 final class Methods {
     @SuppressWarnings("unchecked")
     static Object call(Object receiver, String name, List<Object> args) {
         return call(receiver, name, args, Map.of());
     }
 
-    /** Python-like method dispatch; keyword arguments are kept for list.sort/index/pop. */
     @SuppressWarnings("unchecked")
     static Object call(Object r, String name, List<Object> a, Map<String, Object> kwargs) {
         Map<String, Object> kw = kwargs == null ? Map.of() : kwargs;
@@ -134,7 +132,6 @@ final class Methods {
         return value.getClass().getSimpleName();
     }
 
-    /** Минимальный "%s %d %f %%" форматтер. */
     static String percentFormat(String fmt, Object arg) {
         List<Object> args = arg instanceof List<?> l ? new ArrayList<>(l) : new ArrayList<>(List.of(arg == null ? "None" : arg));
         StringBuilder sb = new StringBuilder(); int k = 0;

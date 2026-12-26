@@ -2,7 +2,6 @@ package dev.dokicraft.renpy;
 
 import java.util.List;
 
-/** Курсор по токенам одной строки. */
 public final class TokStream {
     public final List<Tok> toks;
     public final String file;

@@ -7,7 +7,6 @@ import dev.dokicraft.renderer.VnSettings;
 
 import java.util.Random;
 
-/** Step 12.78: fixed-rate text reveal, Act 3 glitch names and inline displayable recognition. */
 public final class Step1278SelfTest {
     private static int passed, failed;
     private static void check(boolean ok, String name) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + name); } }
@@ -19,7 +18,7 @@ public final class Step1278SelfTest {
         DDLCDialogue d = new DDLCDialogue(settings);
         String text = "x".repeat(200);
         d.say("A", 0xFFFFFFFF, text, false);
-        for (int i = 0; i < 60; i++) d.update(1.0 / 60.0);      // exactly one second
+        for (int i = 0; i < 60; i++) d.update(1.0 / 60.0);
         int shown = d.revealedCountForTest();
         check(Math.abs(shown - 50) <= 1, "one second at 50 cps reveals about 50 characters, got " + shown);
         for (int i = 0; i < 60; i++) d.update(1.0 / 60.0);

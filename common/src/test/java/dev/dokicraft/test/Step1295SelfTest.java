@@ -13,7 +13,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-/** Step V1.0.0: screens transforms, rising opacity, "Just Monika.", poem paper, RGBA colors, edited text. */
 public final class Step1295SelfTest {
     private static int passed, failed;
     private static void check(boolean ok, String what) {

@@ -4,7 +4,6 @@ dependencies {
     api project(':renderer')
 }
 
-// Автономные проверки движка (без JUnit): ./gradlew :common:selfTest
 tasks.register('selfTest', JavaExec) {
     group = 'verification'
     description = 'Runs the DokiCraft engine self-tests'
@@ -15,8 +14,6 @@ tasks.register('selfTest', JavaExec) {
 }
 check.dependsOn 'selfTest'
 
-// Отчёт о содержимом локальной копии игры (только имена файлов):
-//   ./gradlew :common:dumpIndex -PgameDir="C:/Program Files (x86)/Steam/steamapps/common/Doki Doki Literature Club" [-PindexOut=index.txt]
 tasks.register('dumpIndex', JavaExec) {
     group = 'help'
     description = 'Lists the files inside a local game copy (folders and .rpa archives)'
@@ -30,7 +27,6 @@ tasks.register('dumpIndex', JavaExec) {
 }
 
 
-// Метаданные реальных файлов меню из loose files и RPA; оригиналы не извлекаются на диск.
 tasks.register('inspectMenuResources', JavaExec) {
     group = 'help'
     description = 'Inspects local DDLC menu image/font/audio metadata and printable screen script constants'
@@ -43,7 +39,6 @@ tasks.register('inspectMenuResources', JavaExec) {
     }
 }
 
-// Synthetic-only test for compiled Ren'Py AST -> DokiCraft Node graph import.
 tasks.register('rpycImportSelfTest', JavaExec) {
     group = 'verification'
     description = 'Tests compiled-script AST import, interpreter execution, and VnSession resource loading with synthetic data'
@@ -53,7 +48,6 @@ tasks.register('rpycImportSelfTest', JavaExec) {
 }
 check.dependsOn 'rpycImportSelfTest'
 
-// Regression for the Ren'Py Character.display_args contract used by Act 3.
 tasks.register('step1265DynamicCharacterSelfTest', JavaExec) {
     group = 'verification'
     description = 'Tests DynamicCharacter.display_args access, defaults, and mutation'
@@ -64,7 +58,6 @@ tasks.register('step1265DynamicCharacterSelfTest', JavaExec) {
 }
 check.dependsOn 'step1265DynamicCharacterSelfTest'
 
-// Regression for the Character / DynamicCharacter widget-argument mappings.
 tasks.register('step1266DynamicCharacterWhatArgsSelfTest', JavaExec) {
     group = 'verification'
     description = 'Tests DynamicCharacter.what_args and related Ren\'Py character argument maps'
@@ -75,7 +68,6 @@ tasks.register('step1266DynamicCharacterWhatArgsSelfTest', JavaExec) {
 }
 check.dependsOn 'step1266DynamicCharacterWhatArgsSelfTest'
 
-// Fast Step12_75 regression suite: sprite alpha exits and the three-phase DDLC menu intro.
 tasks.register('step1275AlphaMenuSelfTest', JavaExec) {
     group = 'verification'
     description = 'Tests hide/dissolve alpha lifecycle and the 2-second DDLC menu choreography'

@@ -9,7 +9,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.function.Consumer;
 
-/** Читает пользовательскую тему или автоматически собирает тему DDLC из реально найденных ресурсов. */
 public final class MenuThemeLoader {
     public static final List<String> FILES = List.of("menu-theme.json", "dokicraft/menu-theme.json");
     private static final Set<String> MODES = Set.of("stretch", "cover", "tile", "menu");
@@ -39,18 +38,10 @@ public final class MenuThemeLoader {
         return MenuTheme.defaults();
     }
 
-    /**
-     * Фабрика проверяет существование каждого файла через ResourceProvider (в том числе RpaProvider).
-     * Имена не строятся по предположениям: используются только точные пути из resource-index.txt.
-     */
     public static MenuTheme fromLocalDdlc(ResourceProvider res) {
-        // The regular title screen uses menu_bg.png. menu_bg_m.png is a special alternate screen
-        // background and must not be selected merely because its dimensions are 16:9.
         String bg = existing(res, "gui/menu_bg.png");
         String bgMode = bg == null ? "stretch" : "menu";
         if (bg == null) bg = existing(res, "gui/menu_bg_m.png");
-        // Some DDLC builds call this layer menu_nav; the indexed PC archive
-        // exposes the same left navigation arc as gui/overlay/main_menu.png.
         String panel = firstExisting(res, "gui/menu_nav.png", "gui/overlay/main_menu.png");
         String logo = existing(res, "gui/logo.png");
         String particle = existing(res, "gui/menu_particle.png");
@@ -61,10 +52,6 @@ public final class MenuThemeLoader {
         if (bg == null && logo == null) return null;
 
         List<MenuTheme.CharacterArt> art = new ArrayList<>();
-        // Virtual-screen placements and zoom factors follow the public DDLC mod-template layout.
-        // Character artwork itself is still read only from the user's local RPA archive.
-        // Back-to-front draw order: Yuri -> Natsuki -> Sayori -> Monika.
-        // Sayori intentionally overlaps Yuri's left edge in the original menu composition.
         String[] files = {"gui/menu_art_y.png", "gui/menu_art_n.png", "gui/menu_art_s.png", "gui/menu_art_m.png"};
         float[] centersX = {600f, 750f, 510f, 1000f};
         float[] centersY = {335f, 385f, 500f, 640f};
@@ -74,7 +61,6 @@ public final class MenuThemeLoader {
             if (path != null) {
                 float height = 1080f * zooms[i];
                 float bottomY = centersY[i] + height / 2f;
-                // DDLC art waits one second, rises over 1.0s, then finishes its zoom/side-settle.
                 art.add(new MenuTheme.CharacterArt(path, centersX[i], bottomY, height,
                         1.0f, 1.0f, 0f, 4f));
             }
@@ -174,7 +160,6 @@ public final class MenuThemeLoader {
                 List.copyOf(characters), a);
     }
 
-    /** Пример расширенной темы. Вручную подставлять пути не требуется для автоматической темы DDLC. */
     public static String exampleJson() {
         Map<String, Object> bg = new LinkedHashMap<>(); bg.put("image", "gui/menu_bg.png"); bg.put("mode", "menu");
         Map<String, Object> btn = new LinkedHashMap<>();

@@ -1,13 +1,11 @@
 package dev.dokicraft.renpy;
 
-/** Internal non-local control-flow signal for Ren'Py full/utter restart calls. */
 public final class RenPyRestartSignal extends RuntimeException {
     private final boolean utter;
     private final Object transition;
     private final String targetLabel;
     private final boolean save;
 
-    /** Backwards-compatible constructor used by older call sites. */
     public RenPyRestartSignal(boolean utter) {
         this(utter, null, null, false);
     }

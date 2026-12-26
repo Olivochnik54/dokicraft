@@ -19,10 +19,9 @@ import dev.dokicraft.renderer.Stage;
 import java.util.*;
 import java.util.function.Consumer;
 
-/** Мост между интерпретатором (ScriptHost) и моделью сцены/аудио: имена изображений, трансформации, переходы. */
 public final class DDLCSceneManager implements ScriptHost {
     public final SceneState scene = new SceneState();
-    private final Map<String, Object> images = new LinkedHashMap<>();        // "bg room" -> String | ImageValue
+    private final Map<String, Object> images = new LinkedHashMap<>();
     private final Map<String, Transform> transforms = new HashMap<>();
     private final ResourceProvider res; private final AudioMixer audio; private final Consumer<String> logger;
     private final RenPyVariables variables;
@@ -57,10 +56,7 @@ public final class DDLCSceneManager implements ScriptHost {
         transforms.put("default", new Transform());
         registerDdlcPositionPresets();
         registerResourceDisplayableAliases();
-        // Ren'Py provides these image names without requiring source declarations.
         images.put("black", new ImageValue.Solid(0xFF000000));
-        // Monika's console is a local procedural overlay; it must not depend on
-        // generated image files or on the player's original RPA being copied.
         images.putIfAbsent("console_bg", new ImageValue.Solid(0xBF333333));
         Map<String, Object> consoleTextProperties = new LinkedHashMap<>();
         consoleTextProperties.put("font", "gui/font/f25_bank_printer.ttf");
@@ -74,12 +70,6 @@ public final class DDLCSceneManager implements ScriptHost {
         registerNoiseDisplayable();
     }
 
-    /**
-     * Static positional fallbacks for DDLC's parameterized character transforms.
-     * The original tcommon/tinstant/focus/sink/hop/hopfocus/dip/leftin transforms
-     * generate these names from a character layout index. ATL timing is deferred,
-     * but every generated name must still resolve so Act 1 dialogue can continue.
-     */
     private void registerDdlcPositionPresets() {
         String[] families = {"t", "i", "f", "s", "h", "hf", "d", "l"};
         long[][] positions = {
@@ -98,8 +88,6 @@ public final class DDLCSceneManager implements ScriptHost {
                     properties.put("ypos", 735L);
                     properties.put("yoffset", 0L);
                     if (family.equals("f")) {
-                        // The renderer applies the live 1.05 speaker multiplier while
-                        // keeping every split sprite layer on the same transform group.
                         properties.put("focusPreset", Boolean.TRUE);
                     }
                     String name = family + (group + 1) + (index + 1);
@@ -109,7 +97,6 @@ public final class DDLCSceneManager implements ScriptHost {
         }
     }
 
-    /** Local-RPA aliases used by DDLC's Act 2 menu and Act 1 ending transitions. */
     private void registerResourceDisplayableAliases() {
         Map<String, String> aliases = new LinkedHashMap<>();
         aliases.put("s_kill", "images/cg/s_kill.png");
@@ -123,8 +110,6 @@ public final class DDLCSceneManager implements ScriptHost {
         aliases.put("splash_glitch_m", "gui/menu_art_m_ghost.png");
         aliases.put("splash_glitch_n", "gui/menu_art_n_ghost.png");
         aliases.put("splash_glitch_y", "gui/menu_art_y_ghost.png");
-        // Act 2's second-day room and the character glitch poses use ordinary RPA
-        // resources, but their displayable names don't match the archive paths.
         aliases.put("bg club_day2", "images/bg/club.png");
         aliases.put("bg splash_glitch", "images/bg/splash-glitch.png");
         aliases.put("bg splash_glitch2", "images/bg/splash-glitch2.png");
@@ -156,10 +141,6 @@ public final class DDLCSceneManager implements ScriptHost {
         aliases.put("yuri eyes2", "images/yuri/eyes2.png");
         aliases.put("yuri pupils", "images/yuri/eyes2.png");
         aliases.put("yuri_eyes", "images/yuri/eyesfull.png");
-        // Safe non-graphic compatibility fallback: use the character's neutral eye
-        // artwork for the legacy named eye overlay. Do not load injury imagery here.
-        // The actual indexed Act 2 eye layer belongs to the final stab composite.
-        // Keep the eye-only asset separate so it can be overlaid without a second body.
         aliases.put("yuri stab_1", "images/yuri/stab/1.png");
         aliases.put("yuri stab_2", "images/yuri/stab/2.png");
         aliases.put("yuri stab_3", "images/yuri/stab/3.png");
@@ -174,8 +155,6 @@ public final class DDLCSceneManager implements ScriptHost {
         aliases.put("yuri stab_6-full", "images/yuri/stab/6-full.png");
         aliases.put("yuri stab_6-mask", "images/yuri/stab/6-mask.png");
         aliases.put("yuri stab_4-wipe", "images/yuri/stab/4_wipe.png");
-        // Act 2 weekend stages 1a..3c (images/cg/y_kill/). Every spelling a script or cgs.rpyc may use
-        // resolves to the same nine files so the picture advances 1a -> 1b -> 1c -> 2a ... -> 3c.
         for (int stage = 1; stage <= 3; stage++) {
             for (char variant : new char[]{'a', 'b', 'c'}) {
                 String id = "" + stage + variant, file = "images/cg/y_kill/" + id + ".png";
@@ -187,12 +166,9 @@ public final class DDLCSceneManager implements ScriptHost {
                 aliases.put("yuri_kill" + id, file);
                 aliases.put("y_cg3 kill_" + id, file);
             }
-            // Bare stage names (yuri_kill_1 ... yuri_kill_3) show the first variant of that stage.
             for (String tag : new String[]{"y_kill", "yuri_kill"}) aliases.putIfAbsent(tag + "_" + stage, "images/cg/y_kill/" + stage + "a.png");
         }
         aliases.put("y_glitch_head", "images/yuri/glitch2.png");
-        // These legacy effect names are not literal filenames in images.rpa. Bind them
-        // to the closest indexed eye artwork so they remain renderable on Act 2/3 routes.
         aliases.put("blood_eye", "images/bg/eyes.png");
         aliases.put("blood_eye2", "images/yuri/eyesfull.png");
         aliases.put("yuri ghost", "images/yuri/glitch5.png");
@@ -205,8 +181,6 @@ public final class DDLCSceneManager implements ScriptHost {
         aliases.put("m_glitch4", "images/cg/monika/monika_glitch4.png");
         aliases.put("monika_body_glitch1", "images/cg/monika/monika_glitch1.png");
         aliases.put("monika_body_glitch2", "images/cg/monika/monika_glitch2.png");
-        // These historical effect identifiers are not literal files in the attached
-        // resource index. Bind them to the closest already-indexed local textures.
         aliases.put("m_rectstatic", "images/bg/noise1.jpg");
         aliases.put("m_rectstatic2", "images/bg/noise2.jpg");
         aliases.put("m_rectstatic3", "images/bg/noise3.jpg");
@@ -218,9 +192,6 @@ public final class DDLCSceneManager implements ScriptHost {
         aliases.put("mask_2", "images/cg/monika/mask_2.png");
         aliases.put("mask_3", "images/cg/monika/mask_3.png");
         aliases.put("maskb", "images/cg/monika/maskb.png");
-        // Names used by the Act 3 room's LiveComposite declarations. Resource index
-        // confirms these four local textures; keep the aliases as paths into the
-        // player's RPA-backed ResourceProvider, never as bundled/copied assets.
         aliases.put("mask_test", "images/cg/monika/mask.png");
         aliases.put("mask_test2", "images/cg/monika/mask_2.png");
         aliases.put("mask_test3", "images/cg/monika/mask_3.png");
@@ -230,8 +201,6 @@ public final class DDLCSceneManager implements ScriptHost {
         aliases.put("tear", "gui/blood_drop.png");
         aliases.put("y_cg2_bg", "images/cg/y_cg2_bg1.png");
 
-        // Act 4 credits aliases. The original script uses semantic image names while
-        // the local RPA stores the actual numbered artwork under images/cg/credits.
         aliases.put("end_glitch1", "images/bg/end-glitch1.jpg");
         aliases.put("credits_logo", "gui/logo.png");
         aliases.put("credits_ts", "images/menu/credits_temp1.png");
@@ -243,8 +212,6 @@ public final class DDLCSceneManager implements ScriptHost {
             aliases.put("credits_cg" + number + "_unlocked", "images/cg/credits/" + number + ".png");
         }
         aliases.put("s_sticker", "gui/poemgame/s_sticker_1.png");
-        // Step12_78: names reported by dokicraft-audit-unregistered. Not literal files in the
-        // resource index, so each is bound to the closest indexed local image (never bundled).
         aliases.put("poem_special5", "images/poem_special/poem_special5a.png");
         aliases.put("yuri_half2", "images/yuri/oneeye2.png");
         aliases.put("n_moving_mouth", "images/natsuki/mouth.png");
@@ -263,9 +230,6 @@ public final class DDLCSceneManager implements ScriptHost {
         aliases.put("y_sticker", "gui/poemgame/y_sticker_1.png");
         aliases.put("m_sticker", "gui/poemgame/m_sticker_1.png");
         aliases.put("sayori end-glitch", "images/sayori/end-glitch1.png");
-        // Act 3 Monika room: aliases reference only files already present in the
-        // user's local images.rpa. Scripts can stack these layers in zorder without
-        // DokiCraft extracting or repackaging the original images.
         aliases.put("room_mask", "images/cg/monika/mask.png");
         aliases.put("room_mask2", "images/cg/monika/mask_2.png");
         aliases.put("room_mask3", "images/cg/monika/mask_3.png");
@@ -278,9 +242,6 @@ public final class DDLCSceneManager implements ScriptHost {
         aliases.put("monika_room_base", "images/cg/monika/room.png");
         aliases.put("monika_child", "images/cg/monika/child.png");
         aliases.put("monika_child2", "images/cg/monika/child_2.png");
-        // Stable descriptive names for the independently layered Act 3 Monika room.
-        // Explicit definitions imported from cgs.rpyc still take precedence (putIfAbsent
-        // below); these aliases are fallbacks to real files confirmed by the resource index.
         aliases.put("m_cg_bg", "images/cg/monika/monika_bg.png");
         aliases.put("m_cg_bg_glitch", "images/cg/monika/monika_bg_glitch.png");
         aliases.put("m_cg_bg_highlight", "images/cg/monika/monika_bg_highlight.png");
@@ -310,22 +271,16 @@ public final class DDLCSceneManager implements ScriptHost {
             if (actual != null) {
                 ImageValue.File displayable = new ImageValue.File(actual);
                 images.putIfAbsent(entry.getKey(), displayable);
-                // LiveComposite expressions resolve layer identifiers in the Python
-                // store during init. Publish simple aliases now, before any .rpyc
-                // init code can bake a composite that refers to mask_test*.
                 if (variables != null && entry.getKey().matches("[A-Za-z_][A-Za-z0-9_]*"))
                     variables.registerInitValue(entry.getKey(), displayable);
             }
         }
-        // The credits script shows these displayables with a run-time string argument.
-        // Keep them as templates so `show credits_header "..."` and equivalent
-        // compiled expression forms use the normal ParameterizedText path.
         String creditsFont = firstExistingPath("gui/font/aller_rg.ttf");
         if (creditsFont == null) creditsFont = "gui/font/aller_rg.ttf";
         Map<String, Object> headerProperties = new LinkedHashMap<>();
-        headerProperties.put("ypos", -40L);                 // credits.rpy: ParameterizedText(..., ypos=-40)
+        headerProperties.put("ypos", -40L);
         Map<String, Object> textProperties = new LinkedHashMap<>();
-        textProperties.put("ypos", 40L);                    // credits.rpy: ParameterizedText(..., ypos=40)
+        textProperties.put("ypos", 40L);
         Map<String, Object> messageProperties = new LinkedHashMap<>(textProperties);
         messageProperties.put("font", creditsFont);
         messageProperties.put("size", 30L);
@@ -341,14 +296,9 @@ public final class DDLCSceneManager implements ScriptHost {
             if (variables != null) variables.registerInitValue(entry.getKey(), template);
         }
 
-        // Legacy `blood` is referenced as an effect layer by some compiled routes.
-        // Keep the displayable resolvable without reproducing blood/injury artwork.
         images.put("blood", new ImageValue.Solid(0x00000000));
         registerYKillSwitch();
 
-        // DDLC's final Act 2 poem has no standalone PNG in the supplied index. Render
-        // its literal text with the locally indexed y3 face and a restrained overprint
-        // treatment instead of inventing or importing a stain/splatter asset.
         String poemFont = firstExistingPath("gui/font/y3.ttf");
         if (poemFont == null) poemFont = "gui/font/y3.ttf";
         {
@@ -365,15 +315,11 @@ public final class DDLCSceneManager implements ScriptHost {
             images.put("poem_y23", poem);
             images.put("mdpnfbo,jrfp", poem);
         }
-        // transforms.rpy `transform face(z=0.80, y=500)`, used only when no script definition was imported.
         transforms.putIfAbsent("face", faceTransform(0.80, 500));
         transforms.putIfAbsent("front", faceTransform(0.80, 500));
-        // Some Act 2 choice and ATL declarations use these names as menu/character
-        // presentation transforms. They intentionally resolve to neutral placement.
         transforms.putIfAbsent("yuri", new Transform());
         transforms.putIfAbsent("natsuki", new Transform());
         if (variables != null) {
-            // cgs.rpy fallbacks for the Act 1 ending (a partial .rpyc import must not lose them).
             transforms.putIfAbsent("s_kill_bg_start", atl("xalign 0.5 yalign 0.5\nzoom 1.10\nlinear 4 zoom 1.00\n"));
             transforms.putIfAbsent("s_kill_start", atl("xalign 0.5 yalign 0.5\nxalign 0.3 yalign 0.25 zoom 0.8\n"
                     + "linear 4 zoom 0.75 xalign 0.315 yoffset 10\n"));
@@ -392,13 +338,6 @@ public final class DDLCSceneManager implements ScriptHost {
 
     private void warn(String m) { if (warned.add(m)) logger.accept(m); }
 
-    /**
-     * Normalize a displayable token emitted by either the .rpy parser or the
-     * compiled .rpyc importer. Some compiled `imspec` values retain Python's
-     * surrounding quote characters even though they are already represented as
-     * a Java String. Strip only a matching outer quote pair; quotes inside a
-     * Text(...) expression are part of that expression and must be preserved.
-     */
     private static String unquoteDisplayable(String value) {
         if (value == null) return "";
         String s = value.trim();
@@ -432,30 +371,23 @@ public final class DDLCSceneManager implements ScriptHost {
         if (!frames.isEmpty()) images.put("noise", new ImageValue.AnimatedFrames(frames, 0.10, 0.20f));
     }
 
-    // ------------------------------------------------------------ ScriptHost
     @Override public void defineImage(List<String> name, Object value) { images.put(key(name), value); }
 
-    /** True when a static script image name is backed by an imported image or local resource. */
     public boolean hasRegisteredImage(List<String> name) {
         if (name == null || name.isEmpty()) return false;
         String joined = key(name);
         if (images.containsKey(joined) || LYRICS.containsKey(joined) || joined.equals("mcredits_7")) return true;
         if (isInlineDisplayableExpression(joined)) return true;
-        // `show splash_warning "text"`: a text-parameterised tag is always valid.
         if (name.size() > 1 && name.get(0).equalsIgnoreCase("splash_warning")) return true;
         if (name.size() == 1 && joined.equals("splash_warning")) return true;
         if (name.size() == 1 && images.containsKey(name.get(0).toLowerCase(Locale.ROOT))) return true;
         if (name.size() > 1 && images.get(name.get(0).toLowerCase(Locale.ROOT)) instanceof ImageValue.ParameterizedText)
             return true;
         if (name.size() == 1 && Set.of("sayori", "natsuki", "yuri", "monika").contains(joined)) {
-            // A bare character tag in a compiled show can mean "reuse the active
-            // pose" rather than a new image. Treat it as registered when its folder
-            // has imported pose images; DDLCSceneManager.show() reuses the old sprite.
             if (images.keySet().stream().anyMatch(key -> key.startsWith(joined + " "))) return true;
         }
         String direct = firstExistingPath(joined);
         if (direct != null) return true;
-        // Ren'Py image namespaces conventionally map `bg room` to images/bg/room.png.
         if (name.size() > 1 && name.get(0).equalsIgnoreCase("bg")) {
             String tail = String.join(" ", name.subList(1, name.size()));
             return firstExistingPath("images/bg/" + tail + ".png") != null
@@ -463,7 +395,6 @@ public final class DDLCSceneManager implements ScriptHost {
         }
         return false;
     }
-    /** Inline Ren'Py displayables such as Solid("ff0000") or Text("...", style="x"). */
     public static boolean isInlineDisplayableExpression(String text) {
         if (text == null) return false;
         String t = text.trim();
@@ -477,14 +408,7 @@ public final class DDLCSceneManager implements ScriptHost {
 
     public void autoDefineImage(List<String> name, String path) { images.putIfAbsent(key(name), path); }
 
-    /**
-     * Supplies the two high-value DDLC splash displayables when a compiled script
-     * references them but its deferred image declarations were not imported.
-     * All artwork remains sourced from the player's local DDLC resource provider.
-     */
     public void installStartupImageFallbacks(String splashMessage) {
-        // The original DDLC intro is the Team Salvato mark, not gui/logo.png.
-        // Search bg/splash.png first; firstExistingPath also checks images/bg/splash.png.
         String teamSalvatoLogo = firstExistingPath("bg/splash.png");
         if (teamSalvatoLogo == null) teamSalvatoLogo = firstExistingPath("gui/logo.png");
         if (teamSalvatoLogo != null) images.put("intro", new ImageValue.File(teamSalvatoLogo));
@@ -494,19 +418,15 @@ public final class DDLCSceneManager implements ScriptHost {
                 : splashMessage;
         message = wrapDisplayText(message, 54);
         Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("size", 24L);             // screens.rpy style splash_text: size 24, #000, outlines []
+        properties.put("size", 24L);
         properties.put("color", "#000000");
         properties.put("xalign", 0.5);
         properties.put("yalign", 0.5);
         String font = firstExistingPath("gui/font/aller_rg.ttf");
         if (font != null) properties.put("font", font);
-        // The compiled splash `show splash_warning "[splash_message]"` can be
-        // imported as a combined image-name string. Always install the evaluated
-        // local text displayable so that both spellings resolve to the warning.
         images.put("splash_warning", new ImageValue.Text(message, "splash_text", properties));
     }
 
-    /** Approximate 780px wrap for the 28px DDLC warning face; explicit newlines remain. */
     private static String wrapDisplayText(String source, int maxCharacters) {
         String normalized = source == null ? "" : source.replace("\r\n", "\n").replace('\r', '\n');
         List<String> out = new ArrayList<>();
@@ -527,8 +447,6 @@ public final class DDLCSceneManager implements ScriptHost {
         Transform value = new Transform(props);
         Float presetX = positionPresetCenterX(name);
         if (presetX != null) {
-            // Compiled parameterized ATL definitions may provide xalign=0.5 as a
-            // default. For DDLC's named slots the fixed layout pixel centre wins.
             value.props.remove("xalign");
             value.props.remove("xpos");
             value.props.remove("xanchor");
@@ -550,7 +468,6 @@ public final class DDLCSceneManager implements ScriptHost {
         if (isCloseUpName(name)) value.with("closeUpPreset", Boolean.TRUE);
         transforms.put(name, value);
     }
-    /** Parameterized ATL transform definitions (dip, hop, sink, hopfocus, panic ...). */
     private record ParamTransform(List<String> params, List<dev.dokicraft.renpy.Expr> defaults,
                                   List<dev.dokicraft.renpy.AtlStmt> atl,
                                   java.util.function.Function<dev.dokicraft.renpy.Expr, Object> eval) {}
@@ -560,15 +477,11 @@ public final class DDLCSceneManager implements ScriptHost {
     @Override public void defineParameterizedTransform(String name, List<String> params,
             List<dev.dokicraft.renpy.Expr> defaults, List<dev.dokicraft.renpy.AtlStmt> atl,
             java.util.function.Function<dev.dokicraft.renpy.Expr, Object> eval) {
-        if (isCloseUpName(name)) transforms.remove(name);   // the script's own face() wins over the fallback
+        if (isCloseUpName(name)) transforms.remove(name);
         parameterized.put(name, new ParamTransform(List.copyOf(params), new ArrayList<>(defaults), List.copyOf(atl), eval));
         instantiated.keySet().removeIf(k -> k.startsWith(name + "("));
     }
 
-    /**
-     * `dip(0.5, 2.0)` -> an animated Transform. Arguments are evaluated in the current store; the
-     * parameters are bound to temporary store names while the ATL block is compiled, then restored.
-     */
     private Transform instantiateParameterized(String callText) {
         String text = callText.trim();
                 dev.dokicraft.renpy.Expr parsed;
@@ -591,7 +504,6 @@ public final class DDLCSceneManager implements ScriptHost {
                 if (source == null) { warn("Transform " + fn + " is missing argument '" + param + "'"); return null; }
                 bound.put(param, def.eval().apply(source));
             }
-            // Keyed by the argument values: `malpha(ac / ad)` is one piece of text but a new alpha on every line.
             cacheKey = fn + bound;
             Transform cached = instantiated.get(cacheKey);
             if (cached != null) return cached;
@@ -631,7 +543,7 @@ public final class DDLCSceneManager implements ScriptHost {
             else bg = new Sprite(name.get(0), r.name, toSource(r.raw), true, buildDisplayableTransform(r.raw, at));
         }
         if (at != null) bg.atNames.addAll(at);
-        layers.remove("master");                       // `scene` also clears the layer's at list
+        layers.remove("master");
         scene.scene(bg);
     }
 
@@ -644,18 +556,16 @@ public final class DDLCSceneManager implements ScriptHost {
         layers.put(layer, new LayerTransform(t, scene.clock));
     }
 
-    /** The stage to draw {@code layer} on: the virtual canvas moved and zoomed by its `show layer` transform. */
     public Stage layerStage(String layer, Stage base) {
         LayerTransform active = layers.get(layer);
         if (active == null) return base;
         Transform current = active.transform().at(scene.clock - active.start());
-        current.props.remove("rotate");   // drawn with a real rotation; its bounding box must not zoom the layer
+        current.props.remove("rotate");
         Transform.Placement p = current.place(base.vw(), base.vh(), base.vw(), base.vh(), false);
         return new Stage(base.ox() + p.x() * base.scale(), base.oy() + p.y() * base.scale(),
                 base.scale() * p.w() / base.vw(), base.vw(), base.vh());
     }
 
-    /** Degrees of `rotate` on a `show layer` transform right now. */
     public float layerRotation(String layer) {
         LayerTransform active = layers.get(layer);
         if (active == null) return 0f;
@@ -673,7 +583,6 @@ public final class DDLCSceneManager implements ScriptHost {
 
     private static final java.util.regex.Pattern PRESET = java.util.regex.Pattern.compile("(t|i|f|s|hf|h|d|l)[1-4][1-4]");
 
-    /** Starts the transforms.rpy animation named by the `at` list; an attribute change keeps the running one. */
     private void applyMotion(Sprite sprite, Sprite old, List<String> at) {
         if (old != null) { sprite.drawnCenterX = old.drawnCenterX; sprite.drawnZoom = old.drawnZoom; }
         String family = null;
@@ -692,7 +601,7 @@ public final class DDLCSceneManager implements ScriptHost {
             case "h" -> new Sprite.Motion(Float.NaN, Float.NaN, false, 20f, false, now);
             case "hf" -> new Sprite.Motion(Float.NaN, Float.NaN, false, 21f, false, now);
             case "d" -> new Sprite.Motion(Float.NaN, Float.NaN, false, 25f, true, now);
-            default -> null;   // i (instant) and s (sink)
+            default -> null;
         };
     }
 
@@ -721,10 +630,6 @@ public final class DDLCSceneManager implements ScriptHost {
         if (cluster != null) src = new ImageSource(null, true, 0xFF000000, null, cluster[2], cluster[3], null, null,
                 24f, 0, false, false, null, 0.0, 1f, "rects:" + cluster[0] + ":" + cluster[1]);
         if (monikaRoomLayer && hasAt && at.stream().anyMatch(transformName -> positionPresetCenterX(transformName) != null)) {
-            // Legacy cgs.rpyc may attach a character slot such as t11 to the
-            // 960x540 room composite. That slot scales to 0.75 and pins the scene
-            // to the lower-left; strip only character-layout presets while keeping
-            // real room ATL transforms (space drift, fades, etc.) intact.
             List<String> sceneTransforms = at.stream()
                     .filter(transformName -> positionPresetCenterX(transformName) == null).toList();
             t = buildDisplayableTransform(r == null ? null : r.raw, sceneTransforms);
@@ -738,14 +643,8 @@ public final class DDLCSceneManager implements ScriptHost {
             if (aliasTransform != null && (requestedKey.endsWith("_zoom") || requestedTag.toLowerCase(Locale.ROOT).endsWith("_zoom")))
                 t = t.merged(aliasTransform);
         }
-        // Pose-only Show statements (e.g. `show natsuki 1c`) must retain the
-        // transform instance and at_list of the existing character. Besides keeping
-        // the X position, the stable identity prevents SceneState from restarting ATL
-        // timing on every new facial expression / dialogue line.
         if (isCharacterDisplayable(tag, src.path()) && !isScreenOverlay(tag, src) && !monikaRoomLayer && !(old != null && !hasAt))
             t = new Transform().with("zoom", 0.75).with("yanchor", 1.0).with("ypos", 735L).merged(t);
-        // DDLC CGs are composed from transparent n_cg*/s_cg*/y_cg* image layers.
-        // Render each layer through the full-screen background pass so all layers share 1280x720 geometry.
         boolean earlyEnding = isEarlyEndingCg(tag, src.path());
         boolean bg = !isScreenOverlay(tag, src) && cluster == null && !tag.startsWith("credits_") && !tag.startsWith("mcredits_") && !isBloodParticles(tag) && ((src.solid() && !tag.equals("console_bg") && !hasExplicitSize(t)) || tag.equals("bg") || (old != null && old.background)
                 || (!earlyEnding && (isCgLayerName(tag) || isCgPath(src.path())
@@ -753,7 +652,6 @@ public final class DDLCSceneManager implements ScriptHost {
                 || src.animatedFrames() || tag.equalsIgnoreCase("noise"));
         if (!hasAt && old == null && r != null && r.raw instanceof ImageValue.Cues timelineImage
                 && !timelineImage.placement().isEmpty() && variables != null) {
-            // Image.atl placement (mcredits_*: ypos credits_ypos, xoffset -205) applies when no `at` is given.
             for (Map.Entry<String, dev.dokicraft.renpy.Expr> entry : timelineImage.placement().entrySet()) {
                 try { t = t.with(entry.getKey(), variables.eval(entry.getValue())); }
                 catch (RuntimeException ignoredPlacement) { }
@@ -843,44 +741,26 @@ public final class DDLCSceneManager implements ScriptHost {
     }
     @Override public void stop(String channel, double fadeOut) { audio.stop(channel, fadeOut); }
 
-    // ------------------------------------------------------------ разрешение имён
     private record Resolved(List<String> name, Object raw) {}
 
-    /** Точное совпадение, иначе лучший кандидат с тем же тегом, содержащий все запрошенные атрибуты. */
     private Resolved resolve(List<String> words, Sprite existing) {
         String rawIdentifier = words == null ? "" : unquoteDisplayable(String.join(" ", words));
         String exact = rawIdentifier.toLowerCase(Locale.ROOT);
-        // Color literals are Ren'Py displayables, not filenames. Resolve them before
-        // consulting the local RPA index so `scene #000000` and `show #ffffff`
-        // become full-canvas solid fills instead of missing-image warnings.
         if (isHexColor(exact)) return new Resolved(List.of(exact), new ImageValue.Solid(Py.parseColor(exact)));
-        // A compiled .rpyc can pass a displayable expression through the legacy
-        // image-name field instead of Node.Show.expression. Recover the supported
-        // fixed Text(...) form here so it reaches the normal text renderer. Parse
-        // the original case-preserving string: `key()` is intentionally lowercase
-        // for image lookup and would otherwise lowercase the visible sentence.
         java.util.regex.Matcher solid = java.util.regex.Pattern
                 .compile("(?i)^\\s*Solid\\(\\s*[\"']#?([0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?)[\"']\\s*\\)\\s*$").matcher(rawIdentifier);
         if (solid.matches()) return new Resolved(List.of("solid"), new ImageValue.Solid(Py.parseColor("#" + solid.group(1))));
         ImageValue.Text textExpression = parseTextDisplayable(rawIdentifier);
         if (textExpression != null) return new Resolved(List.of("text"), textExpression);
-        // DDLC's `noise` is a built-in animated overlay, so prefer this generated
-        // displayable even when an incomplete/deferred image declaration shares
-        // the same name in the compiled image table.
         if (exact.equals("noise")) {
             registerNoiseDisplayable();
             if (images.get("noise") instanceof ImageValue.AnimatedFrames frames)
                 return new Resolved(List.of("noise"), frames);
         }
-        // Act 2 displayables declared as ATL / LiveComposite / RectCluster, which the importers cannot build.
         Object act2 = act2Image(exact);
         if (act2 != null) return new Resolved(Arrays.asList(exact.split(" ")), act2);
-        // credits.rpy images carry ATL (size, 8.6 s switch, fades) that the script importers cannot run.
         Object credits = creditsImage(exact);
         if (credits != null) return new Resolved(List.of(exact), credits);
-        // The compiled console Show often contains a second token ("_" or
-        // "[text]") even though console_text is a ParameterizedText image.
-        // Resolve it as a dynamic console displayable instead of looking for a PNG.
         if (exact.equals("console_text") || exact.startsWith("console_text ")) {
             Object displayable = images.get("console_text");
             if (!(displayable instanceof ImageValue.ParameterizedText)) {
@@ -892,11 +772,8 @@ public final class DDLCSceneManager implements ScriptHost {
                 displayable = new ImageValue.ParameterizedText("console_text", properties);
             }
             ImageValue.ParameterizedText template = (ImageValue.ParameterizedText) displayable;
-            // Compiled imspecs keep the source quotes (`"_"`), which must not reach the screen.
             String showText = words != null && words.size() > 1
                     ? unquoteDisplayable(String.join(" ", words.subList(1, words.size()))) : null;
-            // Keep the declared style: console.rpy's `console_text_console` carries slow_cps 30.
-            // A declaration without a console style falls back to the plain console one.
             String style = template.style().toLowerCase(Locale.ROOT).startsWith("console_text")
                     ? template.style() : "console_text";
             displayable = new ImageValue.ParameterizedText(style, template.properties(), showText);
@@ -912,13 +789,9 @@ public final class DDLCSceneManager implements ScriptHost {
         }
         if (exact.equals("console_bg"))
             return new Resolved(List.of("console_bg"), images.getOrDefault("console_bg", new ImageValue.Solid(0xBF333333)));
-        // RPC2 may preserve `show splash_warning "[splash_message]"` as one
-        // composite token rather than an image name plus dynamic text expression.
-        // Map that form (and the bare name) to the evaluated warning displayable.
         if ((exact.equals("splash_warning") || exact.startsWith("splash_warning "))
                 && images.containsKey("splash_warning")) {
             Object shown = images.get("splash_warning");
-            // `show splash_warning "Just Monika."` carries its own line; the startup one is only the default.
             String joined = words == null ? "" : String.join(" ", words).trim();
             int space = joined.indexOf(' ');
             if (space > 0 && shown instanceof ImageValue.Text base) {
@@ -933,20 +806,13 @@ public final class DDLCSceneManager implements ScriptHost {
             return new Resolved(List.of("splash_warning"), shown);
         }
         if (images.containsKey(exact)) return new Resolved(List.of(exact), images.get(exact));
-        // Act 2 and later define several backgrounds with a `_day2` / `_glitch`
-        // displayable suffix while reusing the actual base artwork in images.rpa.
-        // Resolve only against paths that physically exist in the user's archive.
         String generatedBackground = resolveBackgroundVariant(exact);
         if (generatedBackground != null)
             return new Resolved(Arrays.asList(exact.split("\\s+")), new ImageValue.File(generatedBackground));
-        // Direct image paths in Show/Scene are legal displayable expressions in Ren'Py.
-        // They do not have to appear in the generated image-name table.
         if (looksLikeImagePath(exact)) {
             String direct = firstExistingPath(exact);
             if (direct != null) return new Resolved(List.of(exact), new ImageValue.File(direct));
         }
-        // Resolve CG layer identifiers directly against the local images.rpa namespace.
-        // Both `cg/name.png` and bare `n_cg1_base` spellings are accepted.
         String cgCandidate = null;
         if (exact.startsWith("cg/")) cgCandidate = exact;
         else if (exact.startsWith("images/cg/")) cgCandidate = exact.substring("images/".length());
@@ -955,8 +821,6 @@ public final class DDLCSceneManager implements ScriptHost {
             String resolvedCgPath = firstExistingPath(cgCandidate);
             if (resolvedCgPath != null) return new Resolved(lower(words), resolvedCgPath);
         }
-        // DDLC splash uses `end` as the centered END lettering over a black scene.
-        // Prefer the local GUI image when present; keep black only as a last-resort fallback.
         if (exact.equals("end")) {
             String endImage = firstExistingPath("gui/end.png");
             if (endImage == null) endImage = firstExistingPath("images/gui/end.png");
@@ -1006,7 +870,6 @@ public final class DDLCSceneManager implements ScriptHost {
         return value != null && value.matches("(?i).+\\.(png|jpe?g|webp|gif|bmp)");
     }
 
-    /** Parse the fixed-text subset used by DDLC when an .rpyc Show lost its expression node. */
     private ImageValue.Text parseTextDisplayable(String expression) {
         if (expression == null) return null;
         String value = expression.trim();
@@ -1041,8 +904,6 @@ public final class DDLCSceneManager implements ScriptHost {
         if (styleMatcher.find()) style = styleMatcher.group(2);
         Map<String, Object> properties = new LinkedHashMap<>();
         if (style.equalsIgnoreCase("sayori_text")) {
-            // Sayori's ending line uses her handwritten face and a dark, compact ink color.
-            // The font is shipped in the user's local fonts.rpa; keep a safe fallback if absent.
             properties.put("xcenter", 830L);
             properties.put("ycenter", 350L);
             properties.put("size", 34L);
@@ -1061,8 +922,6 @@ public final class DDLCSceneManager implements ScriptHost {
 
     private List<String> noiseFramePaths() {
         List<String> frames = new ArrayList<>();
-        // DDLC 1.1.1 stores these noise frames as JPG, not PNG. Retain the other
-        // extensions as compatibility fallbacks for local resource packs.
         for (int i = 1; i <= 4; i++) {
             String path = null;
             for (String extension : List.of("jpg", "png", "jpeg", "webp")) {
@@ -1111,10 +970,9 @@ public final class DDLCSceneManager implements ScriptHost {
         return normalized.endsWith("/gui/end.png") || normalized.equals("gui/end.png");
     }
 
-    /** `show black as bar: size (1280,500)` - a sized solid is a band, not the full-screen backdrop. */
     private static boolean hasExplicitSize(Transform t) {
         if (t == null) return false;
-        Transform start = t.at(0.0);   // ATL-driven transforms only expose their properties once evaluated
+        Transform start = t.at(0.0);
         return start.props.containsKey("xsize") || start.props.containsKey("ysize");
     }
 
@@ -1125,11 +983,6 @@ public final class DDLCSceneManager implements ScriptHost {
         return normalized.endsWith("/s_kill_early.png") || normalized.equals("s_kill_early.png");
     }
 
-    /**
-     * Monika's Act 3 room is a 16:9 scene composite, not a 960px character portrait.
-     * Composite ImageSource values have no single path, so inspect their local RPA layer
-     * paths as well as the stable displayable aliases when deciding the render pass.
-     */
     private static boolean isMonikaRoomSceneLayer(String tag, ImageSource source) {
         String name = tag == null ? "" : tag.toLowerCase(Locale.ROOT).replace('\\', '/');
         if (name.equals("space_bg") || name.equals("monika_bg") || name.equals("monika_bg_highlight")
@@ -1178,16 +1031,9 @@ public final class DDLCSceneManager implements ScriptHost {
 
     private static List<String> lower(List<String> w) { List<String> o = new ArrayList<>(); for (String s : w) o.add(s.toLowerCase(Locale.ROOT)); return o; }
 
-    // ------------------------------------------------------------ Step 12.86: dynamic displayables
-    /** Stage thresholds of persistent.yuri_kill (0..1440): 1a, 1b 260, 1c 460, 2a 660, 2b 720, 2c 920, 3a 1120, 3b 1180, 3c 1380. */
     static final int[] Y_KILL_THRESHOLDS = {1380, 1180, 1120, 920, 720, 660, 460, 260, 0};
     static final String[] Y_KILL_STAGES = {"3c", "3b", "3a", "2c", "2b", "2a", "1c", "1b", "1a"};
 
-    /**
-     * Built-in y_kill: a ConditionSwitch over persistent.yuri_kill that is re-evaluated EVERY FRAME (see
-     * {@link #decorateDynamic}), so the nine stages 1a..3c change live inside yuri_kill_loop while the script only
-     * writes the persistent counter. A script/cgs.rpyc `image y_kill = ConditionSwitch(...)` overrides this default.
-     */
     private void registerYKillSwitch() {
         if (variables == null || images.containsKey("y_kill")) return;
         List<ImageValue.ConditionBranch> branches = new ArrayList<>();
@@ -1202,12 +1048,10 @@ public final class DDLCSceneManager implements ScriptHost {
         }));
     }
 
-    /** `show blood` / `blood2` / `blood_eye`: particle emitters live in the sprite layer, never in the backdrop. */
     private static boolean isBloodParticles(String tag) {
         return tag != null && tag.toLowerCase(Locale.ROOT).startsWith("blood");
     }
 
-    /** Makes ConditionSwitch sprites re-select their frame each tick, and gives blood* sprites a particle emitter. */
     private void decorateDynamic(Sprite sprite, Object raw) {
         String first = sprite.name != null && !sprite.name.isEmpty() ? sprite.name.get(0) : sprite.tag;
         if (first != null && first.startsWith("room_mask") && sprite.source.composite())
@@ -1270,9 +1114,6 @@ public final class DDLCSceneManager implements ScriptHost {
             String font = p.get("font") instanceof String f ? f : null;
             boolean sayoriStyle = text.style().equalsIgnoreCase("sayori_text");
             if (font == null && sayoriStyle) {
-                // Text(...) objects constructed by init/python do not carry the
-                // convenience properties added by the raw-string Show fallback.
-                // Apply the same local DDLC handwritten face here as well.
                 font = firstExistingPath("gui/font/s1.ttf");
             }
             float size = numberProperty(p.get("size"), sayoriStyle ? 34f : 24f);
@@ -1293,9 +1134,6 @@ public final class DDLCSceneManager implements ScriptHost {
                 text = consoleTextContents();
             } else if (consoleText && text.trim().equals("[text]")
                     && (variables == null || variables.vars.get("text") == null || !images.containsKey("console_history"))) {
-                // With console.rpy loaded, history has its own displayable and [text] is just the typed command.
-                // DDLC's console passes [text] as a marker for its combined history
-                // and current input, rather than a single store variable.
                 text = consoleTextContents();
             } else if (variables != null) {
                 text = Interpolation.apply(text, variables, null, 0);
@@ -1330,7 +1168,6 @@ public final class DDLCSceneManager implements ScriptHost {
                 String line = Py.str(entry);
                 if (!line.isBlank()) lines.add(line);
             }
-            // Keep the latest rows visible inside the 480x180 console window.
             int start = Math.max(0, lines.size() - 9);
             for (int i = start; i < lines.size(); i++) {
                 if (!text.isEmpty()) text.append('\n');
@@ -1345,10 +1182,6 @@ public final class DDLCSceneManager implements ScriptHost {
         return text.toString();
     }
 
-    /**
-     * cgs.rpy / definitions.rpy `image name:` ATL blocks of the Act 1 ending. ATL image blocks are not imported,
-     * so these are the displayables' intrinsic transforms (the `contains:` child placement plus the outer ATL).
-     */
     private Transform builtinImageTransform(String name) {
         if (variables == null) return null;
         String bg = "xalign 0.2 yalign 0.3 zoom 2.0\n", body = "xalign 0.5 yalign 0.05 zoom 2.0\n";
@@ -1390,7 +1223,6 @@ public final class DDLCSceneManager implements ScriptHost {
 
     private static final String RECT_FADE = "alpha 0.0\n8.0\neaseout 12 alpha 1.0\n";
 
-    /** RectCluster(Solid("#000"), count, areaW, areaH) plus the image's `size`: {count, area as w*10000+h, w, h}. */
     private static int[] rectCluster(String name) {
         return switch (name) {
             case "n_rects_mouth" -> new int[]{4, 15_0005, 20, 25};
@@ -1404,12 +1236,10 @@ public final class DDLCSceneManager implements ScriptHost {
         };
     }
 
-    /** Layers placed in screen coordinates, not as a standing character. */
     private static boolean isScreenOverlay(String tag, ImageSource src) {
         String t = tag.toLowerCase(Locale.ROOT);
         if (t.startsWith("n_eye") || t.startsWith("n_rects") || t.equals("n_moving_mouth")
                 || t.equals("natsuki_ghost_blood") || t.equals("y_glitch_head") || t.equals("yuripupils")) return true;
-        // `yuri eyes` / `yuri eyes_base` are 1280x720 close-ups that share the yuri tag.
         if (src.path() != null && src.path().endsWith("yuri/eyes1.png")) return true;
         return src.composite() && src.layers().stream().anyMatch(l -> l.path().endsWith("yuri/eyes1.png"));
     }
@@ -1439,7 +1269,7 @@ public final class DDLCSceneManager implements ScriptHost {
                 ImageSource pose = toSource(base.raw());
                 List<ImageSource.Cue> cues = new ArrayList<>();
                 cues.add(new ImageSource.Cue(pose, 0.25, 0));
-                for (int i = 0; i < 30; i++)                       // until `time 0.55`
+                for (int i = 0; i < 30; i++)
                     cues.add(new ImageSource.Cue(ImageSource.file(i % 2 == 0 ? one : two), 0.01, 0));
                 cues.add(new ImageSource.Cue(pose, 1.0, 0));
                 return ImageSource.cues(cues, false);
@@ -1463,13 +1293,11 @@ public final class DDLCSceneManager implements ScriptHost {
         return frames.isEmpty() ? fallback : ImageSource.animatedFrames(frames, 0.1, 1f);
     }
 
-    /** Text displayables carry their own placement properties in addition to any ATL transform. */
     private Transform buildDisplayableTransform(Object raw, List<String> at) {
         Map<String, Object> properties = raw instanceof ImageValue.Text t ? t.properties()
                 : raw instanceof ImageValue.ParameterizedText t ? t.properties() : Map.of();
         Transform displayable = new Transform();
         if (raw instanceof ImageValue.Text text && text.style().equalsIgnoreCase("sayori_text")) {
-            // Reserve the left half for the original-aspect Sayori CG.
             displayable.with("xcenter", 830L).with("ycenter", 350L);
         }
         for (String key : List.of("xpos", "ypos", "xanchor", "yanchor", "xalign", "yalign",
@@ -1489,11 +1317,9 @@ public final class DDLCSceneManager implements ScriptHost {
 
     private static final java.util.regex.Pattern CREDITS_CG =
             java.util.regex.Pattern.compile("credits_cg(10|[1-9])(_locked|_clearall)?");
-    /** Marker for the built-in credits displayables, so their intrinsic transform can be found again. */
     private final Map<Object, String> creditsImages = new IdentityHashMap<>();
     private final Map<String, Object> creditsByName = new HashMap<>();
 
-    /** credits.rpy `image mcredits_*`: ypos offset from credits_ypos (250), xoffset, "black" hold, wipe time, line. */
     private record Lyric(int dy, int dx, double start, double wipe, String text) {}
     private static final Map<String, Lyric> LYRICS = Map.ofEntries(
             Map.entry("mcredits_1a", new Lyric(0, -205, 10.33, 13, "Every day,")),
@@ -1508,7 +1334,6 @@ public final class DDLCSceneManager implements ScriptHost {
             Map.entry("mcredits_6a", new Lyric(250, -145, 42.0, 10, " What will it take")),
             Map.entry("mcredits_6b", new Lyric(250, 85, 43.47, 10, " just to find that special day?")));
 
-    /** The lines sharing one screen row, left to right, as [xoffset, text] pairs. */
     private static List<Object> lyricRow(int dy) {
         return LYRICS.values().stream().filter(l -> l.dy() == dy)
                 .sorted(Comparator.comparingInt(Lyric::dx))
@@ -1541,7 +1366,6 @@ public final class DDLCSceneManager implements ScriptHost {
         if (cached != null) return cached;
         Object value;
         if (cg.matches() && !"_clearall".equals(cg.group(2))) {
-            // image credits_cgN: "N.png"; size (640, 360); 8.6; "images/menu/notfound.png"
             String gone = firstExistingPath("images/menu/notfound.png");
             value = new ImageValue.Cues(List.of(new ImageValue.Cue(path, 8.6, 0.0),
                     new ImageValue.Cue(gone != null ? gone : new ImageValue.Solid(0x00000000), 0.0, 0.0)),
@@ -1561,7 +1385,7 @@ public final class DDLCSceneManager implements ScriptHost {
                 .with("ypos", 250L + lyric.dy()).with("xoffset", (long) lyric.dx())
                 .with("wipe_start", lyric.start()).with("wipe_duration", lyric.wipe())
                 .with("lyric_row", lyricRow(lyric.dy()));
-        if (name.equals("mcredits_7"))     // "black"; alpha 0.0; 48.62; linear 1.5 alpha 1.0
+        if (name.equals("mcredits_7"))
             return atl("alpha 0.0\n48.62\nlinear 1.5 alpha 1.0\n").merged(
                     new Transform().with("xsize", 1280L).with("ysize", 720L).with("xpos", 0L).with("ypos", 0L)
                             .with("xanchor", 0.0).with("yanchor", 0.0));
@@ -1579,7 +1403,6 @@ public final class DDLCSceneManager implements ScriptHost {
                 variables::eval));
     }
 
-    /** credits.rpy scroll transforms, built in so a partial script import cannot leave the text standing still. */
     private Transform creditsScrollTransform(String name) {
         String text = "xanchor 0.5 yanchor 0.5\nyoffset 920\nlinear 15 yoffset -200\n";
         String cg = "yoffset 740\nlinear 15 yoffset -380\n";
@@ -1596,7 +1419,6 @@ public final class DDLCSceneManager implements ScriptHost {
         return source == null ? null : atl(source);
     }
 
-    /** `"Masha Gutin\\nKagefumi"` arrives as source text from a compiled imspec. */
     private static String unescapeLiteral(String text) {
         if (text.indexOf('\\') < 0) return text;
         StringBuilder out = new StringBuilder(text.length());
@@ -1609,7 +1431,6 @@ public final class DDLCSceneManager implements ScriptHost {
         return out.toString();
     }
 
-    /** credits.rpy `style credits_header / credits_text / monika_credits_text` (style blocks are not imported). */
     private Map<String, Object> styled(String style, Map<String, Object> own) {
         String font; long size; String color;
         switch (style) {
@@ -1642,7 +1463,6 @@ public final class DDLCSceneManager implements ScriptHost {
 
     private ColorMatrixBaker matrixBaker;
 
-    /** Supplies the in-memory resource layer that holds baked colour-matrix images. */
     public void setDerivedResources(dev.dokicraft.resources.MemoryProvider derived) {
         this.matrixBaker = derived == null ? null : new ColorMatrixBaker(res, derived);
     }
@@ -1658,7 +1478,6 @@ public final class DDLCSceneManager implements ScriptHost {
         if (alias.matches("(images/)?cg/s_kill(_bg)?2?_zoom\\.png")) alias = alias.replace("_zoom.png", ".png");
         String existing = firstExistingPath(alias);
         if (existing != null) return existing;
-        // A composite layer may name a registered displayable ("yuri stab_6_eyes") rather than a file.
         String byName = resolveRegisteredImageName(path);
         if (byName != null) return byName;
         warn("Image file not found: " + path);
@@ -1685,7 +1504,6 @@ public final class DDLCSceneManager implements ScriptHost {
         return null;
     }
 
-    /** Canonicalizes a few DDLC displayable names that do not match physical RPA paths. */
     private static String resolveTextureAlias(String path) {
         if (path == null) return "";
         String normalized = ResourcePaths.normalize(path);
@@ -1729,25 +1547,15 @@ public final class DDLCSceneManager implements ScriptHost {
             Transform t = n.indexOf('(') > 0 ? instantiateParameterized(n) : creditsScrollTransform(n);
             if (t == null && n.indexOf('(') < 0) t = transforms.get(n);
             if (t == null && n.indexOf('(') < 0 && parameterized.containsKey(n)) t = instantiateParameterized(n);
-            // Screen/choice transforms that belong to unimplemented screen language
-            // constructs resolve as identity. Core position and ATL names are registered
-            // and evaluated; do not misreport these optional identities as image failures.
             if (t == null) continue;
             acc = acc.merged(t);
         }
         return acc;
     }
 
-    /**
-     * The DDLC t21/t22 and t31/t32/t33 presets are layout positions, not merely
-     * animation hints. Store the resolved X centre on the sprite as well as in
-     * its transform so a later pose-only Show cannot silently fall back to 640.
-     */
     private static Float explicitCenterX(Transform transform, List<String> atNames,
                                          Sprite old, boolean hasAt) {
         if (!hasAt && old != null && old.centerX != null) return old.centerX;
-        // Compiled ATL may carry a generic/default xcenter in its ImSpec transform.
-        // The named DDLC layout preset is authoritative for its character slot.
         if (atNames != null) {
             for (String name : atNames) {
                 Float center = positionPresetCenterX(name);
@@ -1778,7 +1586,6 @@ public final class DDLCSceneManager implements ScriptHost {
                 ? (float) positions[group][index] : null;
     }
 
-    // ------------------------------------------------------------ сохранения сцены
     public List<Object> snapshot() {
         List<Object> out = new ArrayList<>();
         List<Sprite> list = new ArrayList<>(scene.sprites());

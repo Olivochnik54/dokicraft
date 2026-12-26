@@ -4,9 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.LinkedHashMap;
 
-/** Результат Character(...) / DynamicCharacter(...), включая совместимый add_history(). */
 public final class CharacterDef implements PyObject {
-    /** For a dynamic character this stores the expression to evaluate at each say statement. */
     public final Object name;
     public final int color;
     public final String imageTag;
@@ -14,15 +12,11 @@ public final class CharacterDef implements PyObject {
     public final String whoPrefix, whoSuffix;
     public final boolean dynamicName;
     private final RenPyVariables historyStore;
-    /** Ren'Py-compatible defaults passed to display_say for this character. */
     private final Map<String, Object> displayArgs;
-    /** Mutable properties supplied to the who/what text widgets and say window. */
     private final Map<String, Object> whoArgs;
     private final Map<String, Object> whatArgs;
     private final Map<String, Object> windowArgs;
-    /** Extra keyword arguments passed to the say screen/show function. */
     private final Map<String, Object> showArgs;
-    /** Callback keyword arguments (the cb_* Character properties). */
     private final Map<String, Object> cbArgs;
 
     public CharacterDef(Object name, int color, String imageTag, String whatPrefix, String whatSuffix) {
@@ -78,17 +72,12 @@ public final class CharacterDef implements PyObject {
         return result;
     }
 
-    /** Ren'Py defaults for the who/what text widgets. */
     public static Map<String, Object> defaultTextArgs() {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("substitute", Boolean.FALSE);
         return values;
     }
 
-    /**
-     * Defaults corresponding to Ren'Py 6.99 ADVCharacter.display_args.
-     * A mutable map is intentional: Ren'Py scripts may inspect or change it.
-     */
     public static Map<String, Object> defaultDisplayArgs() {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("interact", Boolean.TRUE);
@@ -107,7 +96,6 @@ public final class CharacterDef implements PyObject {
 
     public boolean isNarrator() { return name == null; }
 
-    /** Ren'Py Character and DynamicCharacter expose add_history(kind, who, what, **kwargs). */
     @Override public Object getAttr(String attribute) {
         if ("add_history".equals(attribute)) return (PyCallable) this::addHistory;
         if ("display_args".equals(attribute)) return displayArgs;
@@ -116,8 +104,6 @@ public final class CharacterDef implements PyObject {
         if ("window_args".equals(attribute)) return windowArgs;
         if ("show_args".equals(attribute)) return showArgs;
         if ("cb_args".equals(attribute)) return cbArgs;
-        // These public fields are part of the Character interface in Ren'Py and
-        // are useful to script helpers that inspect a character definition.
         if ("name".equals(attribute)) return name;
         if ("image_tag".equals(attribute)) return imageTag;
         if ("who_prefix".equals(attribute)) return whoPrefix;

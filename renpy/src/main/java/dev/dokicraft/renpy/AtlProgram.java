@@ -3,29 +3,22 @@ package dev.dokicraft.renpy;
 import java.util.*;
 import java.util.function.Function;
 
-/**
- * Вычисленная ATL-программа. Чистая функция времени: evaluate(t) возвращает значения свойств через t секунд
- * после запуска, поэтому анимация не зависит от частоты кадров и тривиально воспроизводима в тестах.
- */
 public final class AtlProgram {
     sealed interface Op {}
     record SetOp(Map<String, Object> props) implements Op {}
     record InterpOp(String warper, double dur, Map<String, Object> props) implements Op {}
     record PauseOp(double dur) implements Op {}
-    record LoopOp(List<Op> body, int count) implements Op {}              // count < 0 — бесконечно
+    record LoopOp(List<Op> body, int count) implements Op {}
     record ParallelOp(List<List<Op>> blocks) implements Op {}
     record CallOp(String name) implements Op {}
 
     private final List<Op> ops;
     private AtlProgram(List<Op> ops) { this.ops = ops; }
 
-    // ---------------------------------------------------------------- компиляция
     private static final java.util.Map<String, List<AtlStmt>> NAMED = new java.util.concurrent.ConcurrentHashMap<>();
-    /** Ren'Py's built-in position transforms: {xalign, yalign}. */
     public static final Map<String, double[]> BUILTIN_POSITIONS = Map.of("truecenter", new double[]{0.5, 0.5},
             "topleft", new double[]{0.0, 0.0}, "topright", new double[]{1.0, 0.0}, "top", new double[]{0.5, 0.0});
     private static final ThreadLocal<Integer> REF_DEPTH = ThreadLocal.withInitial(() -> 0);
-    /** Registers a transform's ATL so other transforms can reference it by name (credits_scroll_right -> credits_scroll). */
     public static void registerNamed(String name, List<AtlStmt> stmts) { if (name != null && stmts != null) NAMED.put(name, stmts); }
 
     public static AtlProgram compile(List<AtlStmt> stmts, Function<Expr, Object> eval) { return new AtlProgram(compileBlock(stmts, eval)); }
@@ -63,7 +56,6 @@ public final class AtlProgram {
         for (Map.Entry<String, Expr> e : in.entrySet()) {
             Object v = ev.apply(e.getValue());
             if (!(v instanceof Number) && !(v instanceof Boolean)) {
-                // An unsupported non-numeric property (e.g. a tuple the engine has no axis for) must not abort the scene.
                 System.err.println("[DokiCraft] ATL property '" + e.getKey() + "' ignored, unsupported value " + Py.repr(v));
                 continue;
             }
@@ -77,18 +69,10 @@ public final class AtlProgram {
         return n.doubleValue();
     }
 
-    // ---------------------------------------------------------------- вычисление
-    /** Состояние программы через t секунд после старта (только свойства, которые она задаёт). */
     public Map<String, Object> evaluate(double t) {
         return evaluate(t, Map.of());
     }
 
-    /**
-     * Evaluates ATL against the properties already supplied by the displayable.
-     * Ren'Py interpolations begin at the current property value, not at an
-     * assumed zero/one. This matters for ParameterizedText and images whose
-     * declarations already provide xpos/ypos/xcenter/zoom before `at` is applied.
-     */
     public Map<String, Object> evaluate(double t, Map<String, Object> initialProperties) {
         Map<String, Object> props = new LinkedHashMap<>();
         if (initialProperties != null) props.putAll(initialProperties);
@@ -96,10 +80,8 @@ public final class AtlProgram {
         return props;
     }
 
-    /** true — программа только присваивает значения (без времени), т.е. обычный статический transform. */
     public boolean isStatic() { return duration(ops) == 0 && ops.stream().allMatch(o -> o instanceof SetOp); }
 
-    /** True when the program calls a per-frame function (needs re-evaluation even with zero duration). */
     public boolean hasFunctions() { return hasCall(ops); }
     private static boolean hasCall(List<Op> list) {
         for (Op o : list) {
@@ -110,7 +92,6 @@ public final class AtlProgram {
         return false;
     }
 
-    /** Длительность одного прохода; бесконечность — если есть бесконечный repeat. */
     public double duration() { return duration(ops); }
 
     private static double duration(List<Op> ops) {
@@ -128,7 +109,6 @@ public final class AtlProgram {
         return d;
     }
 
-    /** Возвращает оставшееся время, если блок завершился раньше t, и -1, если время кончилось внутри блока. */
     private static double exec(List<Op> ops, double t, Map<String, Object> props) {
         for (Op o : ops) {
             switch (o) {
@@ -170,24 +150,20 @@ public final class AtlProgram {
 
     private static double loop(LoopOp lp, double t, Map<String, Object> props) {
         double cycle = duration(lp.body());
-        if (cycle <= 0) { exec(lp.body(), t, props); return lp.count() < 0 ? -1 : t; }      // мгновенное тело: без зацикливания
+        if (cycle <= 0) { exec(lp.body(), t, props); return lp.count() < 0 ? -1 : t; }
         if (lp.count() >= 0) {
             for (int i = 0; i < lp.count(); i++) { double r = exec(lp.body(), t, props); if (r < 0) return -1; t = r; }
             return t;
         }
-        if (Double.isInfinite(cycle)) { exec(lp.body(), t, props); return -1; }              // вложенный бесконечный цикл
-        double r = exec(lp.body(), t, props);                                                // первый проход «как есть»
+        if (Double.isInfinite(cycle)) { exec(lp.body(), t, props); return -1; }
+        double r = exec(lp.body(), t, props);
         if (r < 0) return -1;
-        exec(lp.body(), r % cycle, props);                                                   // дальше — по модулю длины цикла
+        exec(lp.body(), r % cycle, props);
         return -1;
     }
 
-    // ---------------------------------------------------------------- интерполяция
-    /** Функции плавности из документации Ren'Py. */
     public static double warp(String name, double t) {
         double x = Math.max(0.0, Math.min(1.0, t));
-        // Ren'Py naming: easein_* ENDS softly (decelerates, Penner "out"), easeout_* STARTS softly (accelerates,
-        // Penner "in"), ease_* is symmetric. The plain easein/easeout follow the same rule.
         return switch (name) {
             case "linear" -> x;
             case "ease" -> 0.5 - Math.cos(Math.PI * x) / 2.0;

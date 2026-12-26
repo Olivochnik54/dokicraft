@@ -11,7 +11,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 
-/** Step 12.87: Act 3 skip lock, pupils, y_kill stab_6 ATL, scroll layers, console_bg, blood, credits timing. */
 public final class Step1287SelfTest {
     private static int passed, failed;
     private static void check(boolean ok, String name) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + name); } }
@@ -54,13 +53,12 @@ label ch30_noskip:
         s.variables().persistent.map.put("playthrough", 3L);
         s.newGame();
         check(s.currentInteraction() instanceof Interaction.Say a && a.text().startsWith("Monika monologue line one"), "Act 3 (playthrough 3) starts on Monika's line");
-        // a held Space is an auto-repeat -> counts as the (first) skip attempt
         s.advanceKeyRepeat();
         check(s.currentInteraction() instanceof Interaction.Say b && b.text().contains("fast-forward"), "held Space at the start of Act 3 runs ch30_noskip");
         check(Boolean.TRUE.equals(s.variables().persistent.map.get("tried_skip")), "tried_skip is recorded");
         check(Boolean.FALSE.equals(s.variables().config.map.get("allow_skipping")), "config.allow_skipping is False for good");
         check(s.skipLockedForGood(), "skip lock is permanent");
-        s.key(VnKey.ADVANCE); s.key(VnKey.ADVANCE); // -> loop lines
+        s.key(VnKey.ADVANCE); s.key(VnKey.ADVANCE);
         Interaction before = s.currentInteraction();
         for (int i = 0; i < 20; i++) { s.advanceKeyRepeat(); s.setSkipping(true); }
         check(s.currentInteraction() == before, "after the lock neither Space-hold, Ctrl nor Skip move the script");
@@ -69,7 +67,6 @@ label ch30_noskip:
         s.setSkipping(true);
         check(Boolean.FALSE.equals(s.variables().eval("renpy.is_skipping()")), "a script re-enabling allow_skipping cannot reopen skip after tried_skip");
 
-        // playthrough 2 (second half of Act 2) is NOT Act 3: no trap
         VnSession s2 = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
                 Files.createTempDirectory("s1287-data2"), null, new NullAudioBackend(), () -> {}, x -> {});
         s2.variables().persistent.map.put("playthrough", 2L);
@@ -133,7 +130,6 @@ label start:
         return v instanceof Number n ? n.doubleValue() : 0.0;
     }
 
-    /** Records every image/fill draw as "key@x,y wxh". */
     static class Rec implements RenderBackend {
         final MemoryProvider res; final List<String> draws = new ArrayList<>(); final List<String> fills = new ArrayList<>();
         final List<String> texts = new ArrayList<>();
@@ -195,7 +191,7 @@ label start:
         DDLCBackgroundRenderer bg = new DDLCBackgroundRenderer();
         Stage st = Stage.fit(1280, 720, 1280, 720);
         Rec r1 = new Rec(res), r2 = new Rec(res);
-        mgr.scene.tick(4 * Math.PI);        // 12.88: the highlights pulse, sample them at two peaks
+        mgr.scene.tick(4 * Math.PI);
         bg.render(r1, st, mgr.scene);
         mgr.scene.tick(24 * Math.PI);
         bg.render(r2, st, mgr.scene);
@@ -285,7 +281,7 @@ label updateconsole(text="", history=""):
         check(first instanceof Interaction.Pause, "credits start on a timed pause");
         s.key(VnKey.ADVANCE); s.mousePressed(600f, 300f, 0); s.setSkipping(true);
         check(s.currentInteraction() == first, "clicks / Skip cannot cut a credits pause short");
-        for (int i = 0; i < 40; i++) s.render(cap, 0.15);   // 6 s of music time
+        for (int i = 0; i < 40; i++) s.render(cap, 0.15);
         Interaction second = s.currentInteraction();
         check(second != first && second instanceof Interaction.Pause, "the credits move on by their own timer (called label now on top)");
         s.key(VnKey.ADVANCE); s.mousePressed(600f, 300f, 0); s.setSkipping(true);
@@ -313,7 +309,6 @@ label updateconsole(text="", history=""):
         }
     }
 
-    /** credits.rpy:434 - `show black as bar zorder 9:` + `alpha 0.3` + `size (1280,500)` + a scrolling ypos. */
     static void creditsBar() {
         MemoryProvider res = new MemoryProvider("bar");
         DDLCSceneManager mgr = scene(res, """
@@ -345,7 +340,6 @@ label start:
         check(!at7.isEmpty() && at7.get(0).contains("@0,") && at7.get(0).contains(" 1280x500") && !at7.equals(at0), "bar scrolls up (ypos 720 -> -500 over 15 s): " + at7);
     }
 
-    /** script-ch21.rpy:325 - inline show ATL reads a run-time variable (menu_clicked) that does not exist at init. */
     static void inlineAtlRuntimeNames() {
         MemoryProvider res = new MemoryProvider("lazy");
         res.put("images/yuri/1.png", PngWriter.encode(4, 4, new int[16]));

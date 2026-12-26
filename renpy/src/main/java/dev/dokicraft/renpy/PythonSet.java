@@ -8,10 +8,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Ordered Python-compatible set/frozenset value for the restricted Ren'Py interpreter.
- * Values use Py.eq rather than Java hash equality so Python's True == 1 semantics hold.
- */
 final class PythonSet extends AbstractSet<Object> implements PyObject, PyBinaryOperator {
     private final List<Object> values = new ArrayList<>();
     private final boolean frozen;

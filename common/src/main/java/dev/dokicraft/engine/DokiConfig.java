@@ -6,9 +6,7 @@ import java.nio.file.*;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** config/dokicraft.json: пути к локальной копии игры и к пользовательскому пакету сценариев. */
 public record DokiConfig(String ddlcPath, String packPath, String startLabel, int virtualWidth, int virtualHeight, int rpycSlot) {
-    /** Backwards-compatible constructor for callers that predate the RPC2 slot setting. */
     public DokiConfig(String ddlcPath, String packPath, String startLabel, int virtualWidth, int virtualHeight) {
         this(ddlcPath, packPath, startLabel, virtualWidth, virtualHeight, 2);
     }

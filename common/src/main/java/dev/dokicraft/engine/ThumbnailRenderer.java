@@ -18,11 +18,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * CPU-only RenderBackend used to bake the Save/Load slot thumbnail (256x144). It draws the
- * scene layers exactly as the GL backend would be asked to, but text is skipped so the
- * textbox, names and menus can never appear even if a renderer emits them.
- */
 public final class ThumbnailRenderer implements RenderBackend {
     public static final int WIDTH = 256, HEIGHT = 144;
 
@@ -38,11 +33,9 @@ public final class ThumbnailRenderer implements RenderBackend {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
     }
 
-    /** Encodes the finished frame as PNG, or null when encoding fails. */
     public byte[] toPng() {
         g.dispose();
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            // Opaque base so transparent regions of a short scene never produce an invisible card.
             BufferedImage opaque = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
             Graphics2D og = opaque.createGraphics();
             og.setColor(Color.BLACK); og.fillRect(0, 0, WIDTH, HEIGHT);
@@ -118,7 +111,6 @@ public final class ThumbnailRenderer implements RenderBackend {
         return true;
     }
 
-    // Text is intentionally not drawn into thumbnails.
     @Override public void text(String s, float x, float y, float sizePx, int argb, boolean bold, boolean italic, boolean shadow) { }
     @Override public float textWidth(String s, float sizePx, boolean bold, boolean italic) { return s == null ? 0f : s.length() * sizePx * 0.5f; }
 }

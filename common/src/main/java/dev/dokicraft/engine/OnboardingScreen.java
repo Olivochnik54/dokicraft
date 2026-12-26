@@ -4,12 +4,10 @@ import dev.dokicraft.renderer.Draw;
 import dev.dokicraft.renderer.RenderBackend;
 import dev.dokicraft.renderer.Stage;
 
-/** DokiCraft's first-run welcome / tutorial screen (English), drawn with the engine's plain font. */
 public final class OnboardingScreen {
     public static final float BTN_X = 190f, BTN_W = 420f, BTN_H = 72f, BTN_Y = 548f, BTN_GAP = 80f;
     private int hover = -1;
 
-    /** Everything the screen reports; filled in by the session. */
     public record Info(boolean ddlcFound, String ddlcPath, String keyLabel) {}
 
     public String statusLine(Info info) {
@@ -56,7 +54,6 @@ public final class OnboardingScreen {
         Draw.centered(b, st, "You can change this later by deleting dokicraft/launcher.json.", 640, 650, 15, 0xFFCABBC5, false, false);
     }
 
-    /** 0 = Minecraft, 1 = DDLC menu, -1 = none (virtual coordinates). */
     public int buttonAt(float vx, float vy) {
         if (vy < BTN_Y || vy > BTN_Y + BTN_H) return -1;
         for (int i = 0; i < 2; i++) {

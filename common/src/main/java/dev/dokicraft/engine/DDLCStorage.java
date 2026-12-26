@@ -8,7 +8,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 
-/** Сохранения (слоты), persistent и настройки — JSON-файлы в каталоге данных мода. */
 public final class DDLCStorage {
     public static final int VERSION = 1;
     public static final int SLOTS = 54;
@@ -27,7 +26,6 @@ public final class DDLCStorage {
         writeSaveData(slotFile(slot), d);
     }
 
-    /** Scene thumbnail (256x144 PNG) stored beside slot-N.json as slot-N.png. */
     private Path thumbnailFile(int slot) { return dir.resolve("saves").resolve("slot-" + slot + ".png"); }
 
     public void writeThumbnail(int slot, byte[] png) throws IOException {
@@ -45,7 +43,6 @@ public final class DDLCStorage {
         } catch (IOException e) { return Optional.empty(); }
     }
 
-    /** Ren'Py force_autosave() uses a private autosave file, never a user-visible manual slot. */
     public void writeAutosave(SaveData data) throws IOException {
         writeSaveData(dir.resolve("saves").resolve("autosave.json"), data);
     }
@@ -58,12 +55,6 @@ public final class DDLCStorage {
         atomicWrite(target, Json.write(m));
     }
 
-    /**
-     * Returns the non-empty DokiCraft save slots using Ren'Py-style names.
-     * The returned names are stable identifiers ("slot-1", "slot-2", ...), not
-     * the underlying JSON filenames. A Python regexp is applied with match-at-start
-     * semantics, matching renpy.list_saved_games().
-     */
     public List<Object> listSavedGames(String regexp, boolean fast) {
         java.util.regex.Pattern filter;
         java.util.regex.Pattern fileNamePattern = java.util.regex.Pattern.compile("slot-(\\d+)\\.json");
@@ -91,7 +82,6 @@ public final class DDLCStorage {
         } catch (IOException e) {
             throw new RenPyException("renpy.list_saved_games() could not scan the saves directory: " + e.getMessage());
         }
-        // Ren'Py returns slot names in string order.
         Collections.sort(names);
 
         if (fast) return new ArrayList<>(names);
@@ -107,8 +97,6 @@ public final class DDLCStorage {
             } catch (IOException e) {
                 mtimeSeconds = data.time() / 1000.0;
             }
-            // Ren'Py returns (slot, extra_info, screenshot, mtime). We do not yet
-            // persist screenshots, so the third element is the Python None value.
             List<Object> row = new ArrayList<>(4);
             row.add(name);
             row.add(data.title() == null ? "" : data.title());
@@ -119,12 +107,6 @@ public final class DDLCStorage {
         return rows;
     }
 
-    /**
-     * Deletes one DokiCraft slot by the Ren'Py identifier returned from list_saved_games(),
-     * for example "slot-1". Numeric identifiers and the physical "slot-1.json" form are
-     * accepted for compatibility. No arbitrary path is ever resolved from script input.
-     * @return the numeric slot that was addressed
-     */
     public int unlinkSave(String requestedName) {
         if (requestedName == null)
             throw new RenPyException("TypeError: renpy.unlink_save() save name must not be None");
@@ -165,31 +147,22 @@ public final class DDLCStorage {
         } catch (IOException | RuntimeException e) { return Optional.empty(); }
     }
 
-    /** Ren'Py persistent state belongs beside DokiCraft's save slots, not beside the mod config. */
     private Path persistentFile() { return dir.resolve("saves").resolve("persistent.json"); }
-    /** First-run marker mirrors Ren'Py's loadable("firstrun") check, but stays inside DokiCraft. */
     private Path firstRunMarker() { return dir.resolve("saves").resolve("firstrun"); }
     public Path firstRunMarkerPath() { return firstRunMarker().toAbsolutePath().normalize(); }
 
-    /** Reads the marker only when the physical saves/firstrun file exists. */
     public byte[] readFirstRunMarker() throws IOException {
         Path marker = firstRunMarker();
         return Files.isRegularFile(marker) ? Files.readAllBytes(marker) : null;
     }
-    /** Read compatibility for builds which stored this file in the old data-directory root. */
     private Path legacyPersistentFile() { return dir.resolve("persistent.json"); }
 
-    /**
-     * Whether DokiCraft has committed persistent state at least once. The legacy file counts too,
-     * so upgrading from earlier builds does not unexpectedly reseed deleted character files.
-     */
     public boolean isFirstRunComplete() {
         return Files.isRegularFile(firstRunMarker())
                 || Files.isRegularFile(persistentFile())
                 || Files.isRegularFile(legacyPersistentFile());
     }
 
-    /** Ren'Py's loadable("firstrun") is strictly a physical-file existence check. */
     public boolean isFirstRunMarkerPresent() { return Files.isRegularFile(firstRunMarker()); }
 
     private void writeFirstRunMarker() throws IOException {
@@ -203,12 +176,9 @@ public final class DDLCStorage {
 
     public void savePersistent(Map<String, Object> p) throws IOException {
         atomicWrite(persistentFile(), Json.write(p));
-        // Match DDLC's first-run lifecycle: once persistent state is committed, `firstrun`
-        // becomes loadable. Keep it in the saves folder so factory reset is user-accessible.
         writeFirstRunMarker();
     }
 
-    /** Removes DokiCraft persistent state (including the legacy pre-saves location). */
     public void unlinkPersistent() throws IOException {
         Files.deleteIfExists(persistentFile());
         Files.deleteIfExists(legacyPersistentFile());

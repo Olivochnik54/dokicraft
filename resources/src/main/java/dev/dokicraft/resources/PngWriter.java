@@ -4,7 +4,6 @@ import java.io.ByteArrayOutputStream;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
 
-/** PNG-кодировщик без AWT (для процедурных тестовых ресурсов). */
 public final class PngWriter {
     public static byte[] encode(int w, int h, int[] argb) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();

@@ -6,7 +6,6 @@ import dev.dokicraft.renpy.PyParser;
 
 import java.util.Map;
 
-/** Regression test for Ren'Py Character.display_args / DynamicCharacter compatibility. */
 public final class Step1265DynamicCharacterDisplayArgsSelfTest {
     private static int passed;
 

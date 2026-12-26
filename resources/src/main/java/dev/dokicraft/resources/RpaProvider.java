@@ -6,10 +6,6 @@ import java.nio.file.Path;
 import java.util.*;
 import java.util.zip.Inflater;
 
-/**
- * Чтение архивов Ren'Py RPA-2.0 / RPA-3.0 (публично документированный формат).
- * Файл читается напрямую с диска пользователя; ничего не копируется и не кэшируется на диск.
- */
 public final class RpaProvider implements ResourceProvider {
     private record Entry(long offset, long length, byte[] prefix) {}
 

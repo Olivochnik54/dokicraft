@@ -12,12 +12,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.Collections;
 
-/**
- * Builds the technical GUI-structure report (dokicraft-screen-audit.txt) while compiled scripts are imported:
- * Screen nodes with their SL2 element trees, Style definitions, menu_* / splash transforms with their ATL
- * (timings, warpers, properties), Image.atl blocks, gui.* defines and the splashscreen label's statement
- * structure. Only structure is recorded: Say dialogue and media payloads are never written.
- */
 public final class ScreenAuditCollector {
     private static final int MAX_DEPTH = 48, MAX_LINES = 300000, MAX_TEXT = 240;
     private static final Set<String> SKIP_FIELDS = Set.of("location", "serial", "prepared", "constant", "constants",
@@ -31,7 +25,6 @@ public final class ScreenAuditCollector {
     public List<String> lines() { return Collections.unmodifiableList(lines); }
     public boolean isEmpty() { return lines.isEmpty(); }
 
-    /** Called for every compiled node the importer walks (recursively through init blocks and labels). */
     public void offer(PyObject node, String file, int line) {
         String type = node.className();
         if (total > MAX_LINES) return;
@@ -92,7 +85,6 @@ public final class ScreenAuditCollector {
 
     public List<String> sectionTitles() { return sections; }
 
-    // ----------------------------------------------------------------------- label bodies (no dialogue)
     private static final java.util.regex.Pattern PY_API = java.util.regex.Pattern.compile(
             "renpy\\.(show_screen|hide_screen|call_screen|show|hide|scene|pause|transition|call|jump|invoke_in_new_context|"
                     + "call_in_new_context|jump_out_of_context|quit|full_restart|restart_interaction|redraw|take_screenshot|"
@@ -149,11 +141,11 @@ public final class ScreenAuditCollector {
                 case "Jump" -> lines.add(indent + "Jump " + (Boolean.TRUE.equals(stmt.field("expression")) ? "<expr> " : "")
                         + firstText(stmt, "target", "label"));
                 case "Return" -> lines.add(indent + "Return");
-                case "Label" -> {   // nested label inside a block
+                case "Label" -> {
                     lines.add(indent + "Label " + firstText(stmt, "name"));
                     labelBody(stmt.field("block"), depth + 1, guard + 1);
                 }
-                case "Pass", "Define", "Default", "Init", "Image", "Transform", "Screen", "Style" -> { /* reported separately */ }
+                case "Pass", "Define", "Default", "Init", "Image", "Transform", "Screen", "Style" -> { }
                 default -> lines.add(indent + type);
             }
             total++;
@@ -161,7 +153,6 @@ public final class ScreenAuditCollector {
         if (sayRun > 0) { lines.add(indent + "Say x" + sayRun + " <dialogue omitted>"); total++; }
     }
 
-    /** show/scene/hide image specification: name words, tag, at-list, zorder, behind - never image contents. */
     private String imspec(Object spec) {
         if (spec == null) return "<none>";
         List<?> parts = spec instanceof Tuple t ? t.values() : RpycPickleReader.tuple(spec);
@@ -180,7 +171,6 @@ public final class ScreenAuditCollector {
         return sb.toString().trim();
     }
 
-    /** `show screen x`, `call screen y`, `window hide`, `pause 1`, `play music ...` -> verbs and screen names only. */
     private static String userStatement(String line) {
         if (line == null) return "?";
         String l = line.trim();
@@ -210,7 +200,6 @@ public final class ScreenAuditCollector {
         return sb.toString();
     }
 
-    // ------------------------------------------------------------------------------ generic tree dump
     private void dump(Object node, int depth, IdentityHashMap<Object, Boolean> seen, String label) {
         if (node == null || depth > MAX_DEPTH || total > MAX_LINES) return;
         String indent = "  ".repeat(depth);
@@ -218,7 +207,6 @@ public final class ScreenAuditCollector {
             if (seen.put(object, Boolean.TRUE) != null) { lines.add(indent + label + " <cycle>"); return; }
             lines.add(indent + (label.isEmpty() ? "" : label + ": ") + shortName(object.className()) + inline(object));
             total++;
-            // Nested structure follows, in stable field order.
             for (Map.Entry<?, ?> entry : orderedFields(object).entrySet()) {
                 String key = String.valueOf(entry.getKey());
                 Object child = entry.getValue();
@@ -271,7 +259,6 @@ public final class ScreenAuditCollector {
         return out;
     }
 
-    /** Simple scalar fields are printed on the object's own line. */
     private String inline(PyObject object) {
         StringBuilder sb = new StringBuilder();
         for (Map.Entry<Object, Object> e : orderedFields(object).entrySet()) {
@@ -297,7 +284,6 @@ public final class ScreenAuditCollector {
         return true;
     }
 
-    /** SL2 keyword lists are [(name, PyExpr), ...]. */
     private boolean isKeywordList(List<?> l) {
         if (l.isEmpty()) return false;
         for (Object o : l) {
@@ -320,7 +306,6 @@ public final class ScreenAuditCollector {
         return n.endsWith("PyExpr") || n.endsWith("PyCode");
     }
 
-    // --------------------------------------------------------------------------------- value printing
     private String value(Object v, int depth) {
         if (v == null) return "None";
         if (v instanceof String s) return "\"" + clip(s) + "\"";
@@ -349,7 +334,6 @@ public final class ScreenAuditCollector {
         return String.valueOf(v);
     }
 
-    /** PyExpr / PyCode keep their source text in the constructor args or in the state tuple. */
     private String exprSource(PyObject p) {
         for (Object a : p.constructorArgs()) if (text(a) != null) return text(a);
         Object state = p.state();
@@ -382,7 +366,6 @@ public final class ScreenAuditCollector {
         return flat.length() <= MAX_TEXT ? flat : flat.substring(0, MAX_TEXT) + "...";
     }
 
-    /** Full report text with a header describing what it contains. */
     public String render(String version) {
         StringBuilder sb = new StringBuilder();
         sb.append("DokiCraft screen audit (").append(version).append(")\n");

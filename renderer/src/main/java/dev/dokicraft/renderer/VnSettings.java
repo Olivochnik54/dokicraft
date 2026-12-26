@@ -1,11 +1,10 @@
 package dev.dokicraft.renderer;
 
-/** User preferences mirrored from Ren'Py's preference screen and persisted by DDLCStorage. */
 public final class VnSettings {
     public float musicVolume = 0.7f;
     public float soundVolume = 0.8f;
-    public int cps = 50;                 // characters per second; 0 = instant (standard Text Speed)
-    public float autoForwardTime = 1.5f; // seconds after a fully revealed line
+    public int cps = 50;
+    public float autoForwardTime = 1.5f;
     public boolean skipUnseen = true;
     public boolean skipAfterChoices;
     public boolean muteAll;

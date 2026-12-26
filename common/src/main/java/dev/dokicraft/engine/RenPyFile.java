@@ -16,11 +16,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.NoSuchElementException;
 
-/**
- * Ren'Py/Python-compatible file handle. Resource handles preserve raw bytes;
- * builtins.open handles honor text/binary mode and can write only to DokiCraft's sandbox.
- * Iteration/readline decode UTF-8 for text assets.
- */
 public final class RenPyFile implements PyObject, Iterable<String>, AutoCloseable {
     private final String name;
     private byte[] data;
@@ -32,12 +27,10 @@ public final class RenPyFile implements PyObject, Iterable<String>, AutoCloseabl
     private int position;
     private boolean closed;
 
-    /** Read-only Ren'Py resource handle. read() deliberately returns raw bytes. */
     public RenPyFile(String name, byte[] data) {
         this(name, data, null, null, true, true, false, false);
     }
 
-    /** Python builtins.open() handle backed by the DokiCraft private data directory. */
     public RenPyFile(String name, byte[] data, String mode, Path writeTarget) {
         this(name, data, mode, writeTarget, mode != null && mode.contains("b"),
                 mode != null && (mode.startsWith("r") || mode.contains("+")),

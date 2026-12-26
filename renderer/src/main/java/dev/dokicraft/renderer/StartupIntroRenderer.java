@@ -1,20 +1,10 @@
 package dev.dokicraft.renderer;
 
-/**
- * First-launch sequence tuned against the supplied 60 FPS DDLC capture:
- * Team Salvato splash, content warning, a short white transition, then the original menu entrance.
- * All artwork is loaded from the user's local DDLC resources; nothing is bundled in the mod.
- */
 public final class StartupIntroRenderer {
-    /** Team Salvato splash fades out at about 2.75 seconds. */
     public static final double TEAM_CARD_END_SECONDS = 2.75;
-    /** Leave the short white interval seen between the splash and warning. */
     public static final double WARNING_CARD_START_SECONDS = 3.10;
-    /** The content warning fades out at about 5.85 seconds. */
     public static final double WARNING_CARD_END_SECONDS = 5.85;
-    /** A second white interval precedes the menu background at about 6.10 seconds. */
     public static final double MENU_START_SECONDS = 6.10;
-    /** DDLC menu elements settle over roughly 2.75 seconds. */
     public static final double MENU_DROP_SECONDS = 2.75;
     public static final double DURATION_SECONDS = MENU_START_SECONDS + MENU_DROP_SECONDS;
 
@@ -32,13 +22,11 @@ public final class StartupIntroRenderer {
             float alpha = cardAlpha(t, 0.20, TEAM_CARD_END_SECONDS - 0.25, 0.25);
             int[] size = backend.imageSize(TEAM_SALVATO_SPLASH);
             if (size != null && size[0] > 0 && size[1] > 0) {
-                // Ren'Py truecenter semantics: keep the source's native virtual size and center it.
                 float w = size[0];
                 float h = size[1];
                 backend.image(TEAM_SALVATO_SPLASH, stage.x((stage.vw() - w) / 2f),
                         stage.y((stage.vh() - h) / 2f), w * stage.scale(), h * stage.scale(), alpha);
             } else {
-                // Keep the text fallback in the locally loaded DDLC typeface as well.
                 int color = Draw.withAlpha(0xFF554653, alpha);
                 if (fontKey != null && !fontKey.isBlank()) {
                     Draw.centeredWithFont(backend, stage, fontKey, "TEAM SALVATO", 640, 330, 48,
@@ -64,9 +52,6 @@ public final class StartupIntroRenderer {
             }
             return;
         }
-
-        // The gaps between cards and before MENU_START_SECONDS remain plain white,
-        // matching the brief transitions visible in the reference recording.
     }
 
     private static float cardAlpha(double t, double fadeIn, double fadeOutStart, double fadeOut) {

@@ -5,11 +5,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
-/**
- * Minimal, non-animated DDLC poem minigame model.
- * Words are read from the user's local poemwords.txt by the Ren'Py init scripts;
- * this class only presents ten choices per turn and accumulates their point values.
- */
 public final class DDLCWordGame {
     public record Word(String text, double sayori, double natsuki, double yuri, boolean glitch) {
         public Word {
@@ -39,7 +34,6 @@ public final class DDLCWordGame {
     private double natsukiPoints;
     private double yuriPoints;
     private double reactionTimer;
-    /** Seconds elapsed in the rare Act 2 Monika sticker pop-up; -1 means hidden/finished. */
     private double monikaStickerElapsed = -1.0;
     private boolean sayoriHappy;
     private boolean natsukiHappy;
@@ -50,20 +44,14 @@ public final class DDLCWordGame {
         this(wordSource, random, true, false);
     }
 
-    /**
-     * @param showIntro true only for the first poem in a fresh playthrough; later poems
-     *                  begin directly with their word choices, as in DDLC.
-     */
     public DDLCWordGame(List<Word> wordSource, Random random, boolean showIntro) {
         this(wordSource, random, showIntro, false);
     }
 
-    /** Act 2 removes words which award points only to Sayori and never selects her sticker. */
     public DDLCWordGame(List<Word> wordSource, Random random, boolean showIntro, boolean actTwo) {
         this(wordSource, random, showIntro, actTwo, false);
     }
 
-    /** Act 3 replaces the ordinary vocabulary with ten distinct Monika glitch variants. */
     public DDLCWordGame(List<Word> wordSource, Random random, boolean showIntro, boolean actTwo, boolean actThree) {
         this.random = random == null ? new Random() : random;
         this.actThree = actThree;
@@ -83,9 +71,6 @@ public final class DDLCWordGame {
         if (!actThree && usable.size() < minimum)
             throw new IllegalArgumentException("DDLC poem word list has only " + usable.size()
                     + " usable words; at least " + minimum + " are required");
-        // Act 2 filtering can leave fewer than 200 source words. The game still
-        // needs 20 rounds of ten options, so recycle the filtered pool rather than
-        // reintroducing Sayori-only words or failing halfway through the minigame.
         this.remaining = new ArrayList<>(usable);
         if (this.actTwo) {
             while (this.remaining.size() < CHOICES_PER_TURN * WORDS_PER_POEM)
@@ -110,7 +95,6 @@ public final class DDLCWordGame {
     public boolean actTwo() { return actTwo; }
     public boolean actThree() { return actThree; }
     public boolean monikaGlitchSticker() { return monikaGlitchSticker; }
-    /** Name used for Act 3's generated words; the engine may set a localized Monika name. */
     private String monikaName = "Monika";
     public void setMonikaName(String name) {
         if (name != null && !name.isBlank()) monikaName = name.strip();
@@ -119,10 +103,6 @@ public final class DDLCWordGame {
 
     private static final String GLITCH_SYMBOLS = "!@#$%^&*()_+-=[]{};:<>?/\\|~`0123456789\u2588\u2593\u2592\u2591\u00a7\u00b6\u2020\u2021\u221e";
 
-    /**
-     * Per-character Act 3 corruption of the name: each symbol has a 25% chance to become a
-     * space, otherwise a 25% chance to become a random glitch symbol, otherwise it is kept.
-     */
     public static String glitchMonikaName(Random random, String name) {
         StringBuilder out = new StringBuilder(name.length());
         for (int i = 0; i < name.length(); ) {
@@ -136,7 +116,6 @@ public final class DDLCWordGame {
     }
 
     public static List<String> actThreeGlitchWords() { return List.of(ACT_THREE_GLITCH_WORDS.clone()); }
-    /** Virtual Y for the 0.5-second bottom-edge Monika pop-in animation. */
     public float monikaStickerY() {
         if (!monikaGlitchSticker || monikaStickerElapsed < 0.0) return 735f;
         double t = Math.min(0.5, monikaStickerElapsed);
@@ -209,7 +188,6 @@ public final class DDLCWordGame {
             java.util.Set<String> seen = new java.util.HashSet<>();
             for (int i = 0; i < CHOICES_PER_TURN; i++) {
                 String candidate = glitchMonikaName(random, monikaName);
-                // The ten choices on screen must differ; retry a bounded number of times.
                 for (int attempt = 0; attempt < 64 && !seen.add(candidate); attempt++)
                     candidate = glitchMonikaName(random, monikaName);
                 choices.add(new Word(candidate, 0, 0, 0, true));

@@ -1,6 +1,5 @@
 package dev.dokicraft.renderer;
 
-/** Static, click-driven presentation for the poem word-selection minigame. */
 public final class DDLCWordGameRenderer {
     private static final float[] COLUMN_X = {440f, 680f};
     private static final float FIRST_ROW_Y = 160f;
@@ -25,9 +24,6 @@ public final class DDLCWordGameRenderer {
             float x = COLUMN_X[col];
             float y = FIRST_ROW_Y + row * ROW_STEP;
             boolean selected = i == game.selectedIndex();
-            // DDLC's poem choices are plain words, not boxed UI buttons. Keep the
-            // clickable hit region for mouse input, but show selection only through
-            // text emphasis so the notebook remains visually uncluttered.
             Draw.centered(b, st, choices.get(i).text(), x + BUTTON_W / 2f - 10, y + 4,
                     23, selected ? 0xFFB34F83 : 0xFF17120F, selected, false);
         }
@@ -73,14 +69,10 @@ public final class DDLCWordGameRenderer {
             drawSticker(b, st, game.natsukiHappy() ? "gui/poemgame/n_sticker_2.png" : "gui/poemgame/n_sticker_1.png", 195, 490);
             drawSticker(b, st, game.yuriHappy() ? "gui/poemgame/y_sticker_2.png" : "gui/poemgame/y_sticker_1.png", 305, 490);
         } else {
-            // Sayori has no sticker in Act 2. Natsuki and Yuri remain on the
-            // notebook's left page, leaving the right-hand word page unobstructed.
             drawSticker(b, st, game.natsukiHappy() ? "gui/poemgame/n_sticker_2.png" : "gui/poemgame/n_sticker_1.png", 120, 490);
             drawSticker(b, st, game.yuriHappy() ? "gui/poemgame/y_sticker_2.png" : "gui/poemgame/y_sticker_1.png", 245, 490);
             if (game.monikaGlitchSticker()) {
                 String glitch = "gui/poemgame/m_sticker_2g.png";
-                // Fall back to the indexed Monika 2 sticker if this optional variant
-                // is absent from the user's DDLC archive.
                 if (b.imageSize(glitch) == null) glitch = "gui/poemgame/m_sticker_2.png";
                 drawSticker(b, st, glitch, 110, game.monikaStickerY(), 140f);
             }
@@ -94,7 +86,6 @@ public final class DDLCWordGameRenderer {
     private void drawSticker(RenderBackend b, Stage st, String path, float x, float y, float targetHeight) {
         int[] size = b.imageSize(path);
         if (size == null || size[0] <= 0 || size[1] <= 0) return;
-        // All character stickers, including the brief Act 2 Monika pop-up, share one height.
         float scale = targetHeight / size[1];
         float w = size[0] * scale, h = targetHeight;
         b.image(path, st.x(x), st.y(y), w * st.scale(), h * st.scale(), 1f);

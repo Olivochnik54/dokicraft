@@ -12,7 +12,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 
-/** Автономный набор проверок (без JUnit — запускается как обычная программа: ./gradlew :common:selfTest). */
 public final class EngineSelfTest {
     static int passed, failed;
     static void check(boolean ok, String name) { if (ok) passed++; else { failed++; System.out.println("FAIL: " + name); } }
@@ -29,7 +28,6 @@ public final class EngineSelfTest {
         }
     }
 
-    // ---------------------------------------------------------------- вспомогательное
     static class Rec implements ScriptHost {
         final List<String> log = new ArrayList<>();
         final List<Double> stopFadeouts = new ArrayList<>();
@@ -59,7 +57,6 @@ public final class EngineSelfTest {
         throw new AssertionError("script did not finish");
     }
 
-    // ---------------------------------------------------------------- restart / mutable init-state isolation
     static void testPreInitRestartBaseline() {
         RenPyVariables vars = new RenPyVariables();
         vars.config.map.put("layers", new ArrayList<>(List.of("master", "screens", "overlay")));
@@ -70,7 +67,7 @@ public final class EngineSelfTest {
         vars.defined.put("act3_only_define", "stale");
         ((Map<String, Object>) vars.config.map.get("nested")).put("enabled", Boolean.FALSE);
         vars.persistent.map.put("playthrough", 3L);
-        vars.captureInitStore(); // A restart must also discard the previous init-store snapshot.
+        vars.captureInitStore();
         vars.restorePreInitBaselineForRestart();
         eq(vars.config.map.get("layers"), List.of("master", "screens", "overlay"),
                 "full_restart restores mutable config.layers before init python runs again");
@@ -90,7 +87,6 @@ public final class EngineSelfTest {
                 "repeated full_restart restores the same pristine init baseline each time");
     }
 
-    // ---------------------------------------------------------------- тесты языка
     static void testLanguage() {
         eq(Py.parseColor("#222222FF"), 0xFF222222, "eight-digit Ren'Py colors parse as RGBA (alpha last)");
         eq(Py.parseColor("#22446680"), 0x80224466, "eight-digit translucent colors take the trailing alpha byte");
@@ -322,7 +318,6 @@ label start:
         eq(historyVars.vars.get("_history_list"), new ArrayList<>(),
                 "_history=False prevents new dialogue history entries");
 
-        // DynamicCharacter evaluates its name expression on every line, not at definition time.
         v = new RenPyVariables(); host = new Rec();
         says = run("""
 define changing_speaker = DynamicCharacter("speaker_name", who_prefix="<<", who_suffix=">>", color="#aabbcc")
@@ -337,8 +332,6 @@ label start:
         CharacterDef dynamicDef = (CharacterDef) v.eval("Character('speaker_name', dynamic=True)");
         check(dynamicDef.dynamicName, "Character(dynamic=True) uses dynamic name evaluation");
 
-        // Python-level renpy.display_menu yields to the native choice screen and
-        // resumes the same Python statement with the selected value, not its index.
         Script dynamicMenuScript = new Script();
         new RenPyParser(dynamicMenuScript).parse("dynamic-menu.rpy", """
 label start:
@@ -363,7 +356,6 @@ label start:
         check(dynamicSelected instanceof Interaction.Say selectedSay && selectedSay.text().equals("Selected 29"),
                 "renpy.display_menu returns the chosen original value into the Python script");
 
-        // A dynamic expression may resolve to a callable that is invoked for each line.
         v = new RenPyVariables(); host = new Rec();
         RenPyVariables callableVars = v;
         v.registerFunction("dynamic_name_provider", (args, kwargs) -> callableVars.vars.get("speaker_name"));
@@ -378,7 +370,6 @@ label start:
 """, host, v, 0);
         eq(says, List.of("Clerk: first", "Maid: second"), "DynamicCharacter calls a function returned by its name expression");
 
-        // меню, условия, python-блок
         v = new RenPyVariables(); host = new Rec();
         says = run("""
 default score = 0
@@ -402,13 +393,11 @@ label start:
 """, host, v, 1);
         eq(says, List.of("chose other", "score=3 items=['a', 'b', 'c'] y=3"), "menu filtering + python block");
 
-        // persistent и renpy.random
         v = new RenPyVariables(); host = new Rec();
         run("default persistent.runs = 0\nlabel start:\n    $ persistent.runs += 1\n    $ r = renpy.random.randint(4, 4)\n    return\n", host, v, 0);
         eq(v.persistent.map.get("runs"), 1L, "persistent default/increment");
         eq(v.vars.get("r"), 4L, "renpy.random.randint");
 
-        // Act 2 glitch-name generation uses random.choice on a Unicode alphabet string.
         RenPyVariables choiceVars = new RenPyVariables();
         List<String> choiceWarnings = new ArrayList<>();
         choiceVars.setWarningSink(choiceWarnings::add);
@@ -430,11 +419,8 @@ label start:
         check(fallbackGlitch instanceof String glitch && glitch.codePointCount(0, glitch.length()) == 8,
                 "glitchtext restores a non-empty fallback alphabet when nonunicode is empty");
 
-        // операторы вне блоков и ошибки с номерами строк
         throwsRenPy(() -> { RenPyVariables vv = new RenPyVariables(); run("label start:\n    $ y = undefined_name\n    return\n", new Rec(), vv, 0); }, "NameError has line", "t.rpy:2");
         throwsRenPy(() -> run("label start:\n    jump nowhere\n", new Rec(), new RenPyVariables(), 0), "jump unknown label", "nowhere");
-        // A renpy.jump() raised from Python must escape a Python try/except and
-        // transfer control to the target label, just like a native Ren'Py jump.
         RenPyVariables jumpVars = new RenPyVariables();
         jumpVars.registerFunction("renpy.file", (args, kwargs) -> { throw new RenPyException("FileNotFoundError"); });
         jumpVars.registerFunction("renpy.jump", (args, kwargs) -> {
@@ -463,9 +449,6 @@ label landed:
         throwsRenPy(() -> { Script s = new Script(); new RenPyParser(s).parse("bad.rpy", "label start:\n    show\n"); }, "bad show syntax", "bad.rpy:2");
         throwsRenPy(() -> { Script s = new Script(); new RenPyParser(s).parse("bad.rpy", "label start:\n    frobnicate the thing\n"); }, "unknown statement", "bad.rpy:2");
 
-        // DDLC builds route-exclusive label names with str(persistent.playthrough + 1).
-        // Persistent JSON may contain an integral Double (0.0), while compiled labels
-        // use integer suffixes (natsuki_exclusive_1, not natsuki_exclusive_1.0).
         eq(Py.str(1.0), "1", "str() normalizes integral Double values for dynamic labels");
         eq(Py.repr(1.0), "1.0", "repr() continues to preserve the float marker");
         RenPyVariables exclusiveVars = new RenPyVariables();
@@ -495,8 +478,6 @@ label natsuki_exclusive_1:
         check(exclusiveReturn instanceof Interaction.Say s && s.text().equals("Returned from exclusive scene"),
                 "exclusive CG dialogue returns to the calling first-act script");
 
-        // DDLC defines audio aliases in the audio namespace, then references them by
-        // their short name in statements such as `play music t2`.
         Rec audioAliasHost = new Rec();
         Script audioAliasScript = new Script();
         new RenPyParser(audioAliasScript).parse("audio-alias.rpy", """
@@ -522,7 +503,6 @@ label natsuki_exclusive_1:
         check(parameterizedShow.warnings.stream().anyMatch(w -> w.contains("arguments for transform 'face'")),
                 "ignored transform arguments are explicitly diagnosed");
 
-        // DDLC poem code uses a runtime image expression and screen operations.
         Script poemDisplayScript = new Script();
         new RenPyParser(poemDisplayScript).parse("poem-display.rpy", """
 label start:
@@ -547,12 +527,10 @@ label start:
         check(host.log.stream().anyMatch(x -> x.startsWith("show [gui/poem_dismiss.png]")),
                 "show expression string reaches the host through the displayable adapter " + host.log);
 
-        // with / scene / play команды доходят до хоста
         host = new Rec();
         run("image bg a = \"a.png\"\ntransform tl:\n    xalign 0.2\nlabel start:\n    scene bg a with dissolve\n    show x y at tl, right with fade\n    hide x\n    play music \"m.ogg\" fadein 2\n    stop music fadeout 1\n    pause 0\n    return\n", host, new RenPyVariables(), 0);
         eq(host.log, List.of("image [bg, a]", "transform tl", "scene [bg, a]", "with dissolve", "show [x, y] at [tl, right]", "with fade", "hide x", "play music m.ogg loop", "stop music"), "visual commands order");
 
-        // сохранение/восстановление состояния интерпретатора
         v = new RenPyVariables(); host = new Rec();
         RenPyInterpreter in = make("label start:\n    call sub\n    \"after\"\n    return\nlabel sub:\n    \"inside\"\n    return\n", host, v);
         in.start("start"); in.step();
@@ -610,8 +588,6 @@ label start:
         eq(vars.eval("build.documentation('*.txt')"), null,
                 "Ren'Py build.documentation is callable as inert runtime metadata");
 
-        // DDLC's definitions.rpy registers a dedicated poem-music channel during init.
-        // The channel is retained as metadata; actual playback remains in AudioMixer.
         check(vars.eval("renpy.music") instanceof PyObject,
                 "Ren'Py music module is available as a namespace");
         check(vars.eval("renpy.display.draw") instanceof PyObject
@@ -660,8 +636,6 @@ label start:
         throwsRenPy(() -> vars.eval("null_index_target[0]"),
                 "non-subscriptable error identifies the failing expression", "null_index_target[0]");
 
-        // ParameterizedText is a structured Ren'Py displayable constructor. Its
-        // style may be positional or keyword-based; remaining keywords are style properties.
         Object parameterizedText = vars.eval("ParameterizedText('console', size=14, color='#ffffff', xalign=0.5)");
         check(parameterizedText instanceof ImageValue.ParameterizedText,
                 "ParameterizedText creates a dedicated displayable value");
@@ -884,8 +858,6 @@ del slice_list[2:]
         eq(sliceVars.eval("current_text"), "abc", "DDLC console-style string slice");
         eq(sliceVars.eval("consolehistory"), List.of(0L, 1L, 2L, 3L, 4L), "DDLC console-history tail deletion");
         eq(sliceVars.eval("slice_list"), List.of(0L, 1L), "Python del with a tail slice");
-        // _history_list is a real Ren'Py store global, so initialize the store slot
-        // directly rather than registering a define constant with the same name.
         sliceVars.vars.put("_history_list", new ArrayList<>(rangeValues(40)));
         sliceVars.exec(PyParser.parseBlock(LineReader.read("del _history_list[-37:]", "python-negative-slice.py"), "python-negative-slice.py"));
         eq(sliceVars.eval("_history_list"), List.of(0L, 1L, 2L), "DDLC negative-start history slice deletion");
@@ -1068,7 +1040,6 @@ except: recovered = True
     }
     static RenPyVariables varsWith(String k, Object val) { RenPyVariables v = new RenPyVariables(); v.vars.put(k, val); return v; }
 
-    // ---------------------------------------------------------------- ресурсы
     static Path tempCopy(String res, Path dir) throws Exception {
         try (InputStream in = EngineSelfTest.class.getResourceAsStream("/" + res)) { Path p = dir.resolve(res); Files.write(p, in.readAllBytes()); return p; }
     }
@@ -1083,7 +1054,6 @@ except: recovered = True
                 check(p.read("missing.png").isEmpty(), f + ": missing");
             }
         }
-        // DirectoryProvider + Composite + автоимена по правилам images/
         Path game = Files.createDirectories(tmp.resolve("Install/game/images"));
         Files.write(game.resolve("Eve Happy.png"), PngWriter.encode(2, 2, new int[4]));
         Files.write(game.resolve("notes.txt"), new byte[]{1});
@@ -1115,13 +1085,11 @@ except: recovered = True
         eq(sz[0] + "x" + sz[1], "360x640", "sample sprite size");
         WavDecoder.Pcm pcm = WavDecoder.decode(SampleAssets.provider().read("audio/chime.wav").orElseThrow());
         check(pcm.channels() == 1 && pcm.sampleRate() == 22050 && pcm.samples().length > 1000, "wav roundtrip");
-        // pickle без исполнения кода: чужой GLOBAL отклоняется
         byte[] evil = "cos\nsystem\n.".getBytes(StandardCharsets.ISO_8859_1);
         try { Class<?> c = Class.forName("dev.dokicraft.resources.Unpickler"); var ctor = c.getDeclaredConstructor(byte[].class); ctor.setAccessible(true); var m = c.getDeclaredMethod("load"); m.setAccessible(true); m.invoke(ctor.newInstance((Object) evil)); check(false, "unpickler rejects foreign globals"); }
         catch (java.lang.reflect.InvocationTargetException e) { check(e.getCause() instanceof IllegalStateException, "unpickler rejects foreign globals"); }
     }
 
-    // ---------------------------------------------------------------- сцена, переходы, аудио
     static void testScene() {
         SceneState sc = new SceneState();
         Sprite bg = new Sprite("bg", List.of("bg", "a"), ImageSource.file("a.png"), true, new Transform());
@@ -1139,12 +1107,10 @@ except: recovered = True
         check(sc.ghosts().isEmpty() && sc.find("eve") == null,
                 "a repeated Ren'Py hide removes stale transition ghosts as well as the live displayable");
         sc.tick(1.1); check(sc.ghosts().isEmpty(), "ghost removed after transition");
-        // fade: оверлей
         sc.show(new Sprite("eve", List.of("eve"), ImageSource.file("e.png"), false, new Transform()));
         sc.transition(TransitionSpec.fade(0.5, 0.2, 0.5, 0xFF000000));
         check(sc.overlay() != null, "fade overlay"); sc.tick(0.5); check(sc.overlay().alpha(sc.clock) >= 0.99f, "overlay opaque at midpoint");
         sc.tick(1.0); check(sc.overlay() == null, "overlay ends");
-        // без with изменения не анимируются
         sc.hide("eve"); sc.commit(); sc.show(new Sprite("eve", List.of("eve"), ImageSource.file("e.png"), false, new Transform()));
         eq(sc.transition(null), 0.0, "cut is instant");
         eq(sc.transition(TransitionSpec.pause(0.25)), 0.25,
@@ -1157,7 +1123,6 @@ except: recovered = True
         Sprite defaultPose = new Sprite("monika", List.of("monika", "idle"), ImageSource.file("m_idle.png"), false, new Transform());
         defaultPose.zorder = 1; sc.show(defaultPose);
         eq(sc.find("monika").zorder, 1, "replacement Show resets a previous explicit high zorder to the new script/default order");
-        // позиционирование
         Transform.Placement p = new Transform().with("xalign", 0.5).with("yalign", 1.0).place(400, 600, 1280, 720, true);
         check(Math.abs(p.x() - 440) < 0.01 && Math.abs(p.y() - 120) < 0.01, "xalign/yalign placement");
         Transform.Placement p2 = new Transform().with("xpos", 100L).with("ypos", 0.5).place(10, 10, 1280, 720, false);
@@ -1204,7 +1169,6 @@ except: recovered = True
         check(!be.isPlaying("music") && !be.isPaused("music"), "stop releases both playing and paused states");
     }
 
-    // ---------------------------------------------------------------- сквозной тест движка
     static final class FakeBackend implements RenderBackend {
         final ResourceProvider res; int images, texts, fills;
         FakeBackend(ResourceProvider r) { res = r; }
@@ -1220,7 +1184,6 @@ except: recovered = True
         Interaction i = s.currentInteraction();
         return i == null ? "null" : i instanceof Interaction.Say x ? "say:" + x.text() : i instanceof Interaction.Menu m ? "menu:" + m.choices() : i.getClass().getSimpleName();
     }
-    /** Двигает игру вперёд до смены взаимодействия (для меню кликает по верхнему варианту). */
     static boolean step(VnSession s, FakeBackend b) {
         String before = sig(s); Interaction was = s.currentInteraction();
         for (int tries = 0; tries < 6 && s.currentInteraction() == was && s.mode() == VnSession.Mode.GAME; tries++) {
@@ -1258,7 +1221,7 @@ except: recovered = True
     static void testRenPyMusicAndSoundApi() throws Exception {
         Path install = Files.createTempDirectory("doki-audio-api-install");
         Path game = Files.createDirectories(install.resolve("game"));
-        Files.createDirectories(game.resolve("images")); // DDLCResourceLoader's game-directory signature
+        Files.createDirectories(game.resolve("images"));
         Path bgm = Files.createDirectories(game.resolve("bgm"));
         Path sfx = Files.createDirectories(game.resolve("sfx"));
         Files.write(bgm.resolve("one.ogg"), new byte[]{0x4f, 0x67, 0x67, 0x53, 1, 2, 3});
@@ -1348,7 +1311,7 @@ except: recovered = True
         backend.finish("music");
         session.tickAudio(0.1);
         eq(vars.eval("renpy.music.get_playing(channel='music')"), "bgm/two.ogg", "queued music starts after the active track finishes");
-        session.tickAudio(0.25); // Finish the queued track's requested fadein before checking its gain.
+        session.tickAudio(0.25);
         backend.finish("music");
         session.tickAudio(0.1);
         eq(vars.eval("renpy.music.get_playing(channel='music')"), "bgm/four.ogg", "queue(clear_queue=False) appends after existing queued tracks");
@@ -1542,7 +1505,6 @@ label start:
         }
         check(registered == 80, "all 80 DDLC t/i/f/s/h/hf/d/l position presets are covered");
 
-        // at_list is retained by a character tag when a later Show only changes pose.
         manager.defineImage(List.of("natsuki", "1c"), new ImageValue.Solid(0xFFFFFFFF));
         manager.defineImage(List.of("natsuki", "2b"), new ImageValue.Solid(0xFFFFFFFF));
         manager.defineTransform("t22", Map.of("xcenter", 640L, "zoom", 0.75));
@@ -1643,8 +1605,6 @@ label start:
                 .put("images/cg/n_cg1_base.png", PngWriter.encode(8, 4, new int[32]))
                 .put("images/cg/s_cg1.png", PngWriter.encode(8, 4, new int[32]))
                 .put("images/cg/y_cg2_base.png", PngWriter.encode(8, 4, new int[32]))
-                // Deliberately provide only the real RPA path. The historical cg/ alias
-                // must resolve to this concrete path instead of returning a missing key.
                 .put("images/cg/s_kill_early.png", PngWriter.encode(4, 9, new int[36]))
                 .put("images/cg/s_kill.png", PngWriter.encode(8, 8, new int[64]))
                 .put("images/cg/s_kill2.png", PngWriter.encode(8, 8, new int[64]))
@@ -1859,7 +1819,6 @@ label start:
         check(yuri != null && yuri.background && "images/cg/y_cg2_base.png".equals(yuri.source.path()),
                 "y_cg layers resolve and use full-screen geometry");
 
-        // The early-ending CG is a portrait character-layer image, not a 16:9 scene.
         manager.scene(List.of("#ffffff"), null);
         manager.show(List.of("s_kill_early"), null, null, null);
         Sprite earlyEnd = manager.scene.find("s_kill_early");
@@ -1964,7 +1923,7 @@ label start:
                 int textX = Integer.parseInt(xy[0]);
                 int textY = Integer.parseInt(xy[1]);
                 sayoriPlacedRight = textX >= 560 && textX <= 680 && textY >= 300 && textY <= 370;
-            } catch (RuntimeException ignored) { /* malformed recording is a test failure below */ }
+            } catch (RuntimeException ignored) { }
         }
         check(sayoriPlacedRight, "sayori_text renders on the right half of the 1280x720 canvas");
         check(logs.stream().noneMatch(x -> x.contains("Image file not found") || x.contains("Unknown image")),
@@ -2001,7 +1960,6 @@ label start:
                         && solidExpression.source.argb() == 0xFF334455,
                 "Solid() displayables are routed through the full-canvas renderer");
 
-        // A new white scene must remove a still-active black transition overlay.
         manager.scene(List.of("#000000"), null);
         manager.with(TransitionSpec.fade(0.5, 0.5, 0.5, 0xFF000000));
         manager.scene.tick(0.1);
@@ -2057,8 +2015,6 @@ label start:
         Path tmp = Files.createTempDirectory("doki-sess");
         List<String> logs = new ArrayList<>(); boolean[] quit = {false};
         NullAudioBackend audio = new NullAudioBackend();
-        // Tests must use the built-in sample game even when DDLC is installed on the developer PC.
-        // An explicit missing path disables DDLCResourceLoader's automatic Steam-path discovery.
         DokiConfig cfg = new DokiConfig(tmp.resolve("no-ddlc-install").toString(), "", "start", 1280, 720);
         VnSession s = new VnSession(cfg, tmp, null, audio, () -> quit[0] = true, logs::add);
         FakeBackend fb = new FakeBackend(s.resources());
@@ -2067,14 +2023,11 @@ label start:
         eq(s.mode(), VnSession.Mode.GAME, "New Game starts the sample game");
         check(sig(s).startsWith("say:This is the DokiCraft sample"), "first line of sample script");
 
-        // History opens only from an explicit button, never from the mouse wheel.
         Interaction historyLine = s.currentInteraction();
         check(!s.mouseScrolled(1) && !s.mouseScrolled(-1),
                 "mouse wheel up/down does not open History or trigger rollback");
         check(s.currentInteraction() == historyLine && s.mode() == VnSession.Mode.GAME,
                 "wheel scrolling preserves the yielded dialogue without opening an overlay");
-        // The compact quick-menu row is centered on the lower textbox edge;
-        // click its History item rather than the old bottom-right legacy button.
         s.mousePressed(493, 693, 0);
         s.key(VnKey.ADVANCE);
         check(s.currentInteraction() == historyLine && s.mode() == VnSession.Mode.GAME,
@@ -2094,7 +2047,7 @@ label start:
         List<String> seen = new ArrayList<>(); String saved = null; int guard = 0;
         while (s.mode() == VnSession.Mode.GAME && guard++ < 200) {
             seen.add(sig(s));
-            if (seen.size() == 8) {   // сохраняемся посреди сцены и запоминаем, что будет дальше
+            if (seen.size() == 8) {
                 s.save(1); saved = sig(s);
             }
             if (!step(s, fb)) break;
@@ -2109,17 +2062,14 @@ label start:
         check(logs.stream().noneMatch(l -> l.contains("not found") || l.contains("Unknown")), "no missing assets/images in sample: " + logs);
         check(audio.started.containsKey("music") && audio.started.containsKey("sound"), "music + sound played");
 
-        // загрузка из слота: следующее взаимодействие совпадает с сохранённым
         click(s, "Load Game");
         s.render(fb, 0.05);
         s.load(1);
         eq(s.mode(), VnSession.Mode.GAME, "load switches to game");
         eq(sig(s), saved, "loaded interaction equals saved one");
-        // после загрузки переменные те же, игра доигрывается до конца
         int g2 = 0; while (s.mode() == VnSession.Mode.GAME && g2++ < 200) if (!step(s, fb)) break;
         eq(s.mode(), VnSession.Mode.MENU, "loaded game plays to the end");
 
-        // персистент пережил «перезапуск»
         s.close();
         VnSession s2 = new VnSession(cfg, tmp, null, new NullAudioBackend(), () -> {}, x -> {});
         eq(s2.variables().persistent.map.get("sample_runs"), 1L, "persistent survives restart");
@@ -2127,7 +2077,6 @@ label start:
         eq(s2.variables().persistent.map.get("sample_runs"), 2L, "persistent keeps counting after restart");
         s2.close();
 
-        // пауза-меню и Esc
         Path s3dir = Files.createTempDirectory("doki-s3");
         VnSession s3 = new VnSession(cfg, s3dir, null, new NullAudioBackend(), () -> quit[0] = true, x -> {});
         click(s3, "New Game"); s3.key(VnKey.MENU); eq(s3.mode(), VnSession.Mode.GAME_MENU, "Esc opens game menu");
@@ -2147,7 +2096,6 @@ label start:
         s3.toggleInterfaceHidden();
         check(!s3.isInterfaceHidden(), "right-click UI hide state can be restored by the H-key action");
         s3.quit(); check(quit[0], "quit callback");
-        // тест настроек
         s3.settings.cps = 77; s3.settingsChanged(); DDLCStorage st = new DDLCStorage(s3dir); VnSettings loaded = new VnSettings(); st.loadSettings(loaded);
         eq(loaded.cps, 77, "settings persisted to disk");
         s3.close();
@@ -2176,7 +2124,6 @@ label start:
     }
 
 
-    // ---------------------------------------------------------------- составные изображения (этап 1)
     static final class Recording implements RenderBackend {
         final Map<String, int[]> sizes = new HashMap<>(); final List<String> draws = new ArrayList<>();
         final List<String> textDraws = new ArrayList<>();
@@ -2211,7 +2158,6 @@ label start:
     }
 
     static void testComposite() {
-        // ConditionSwitch keeps conditions lazy and re-evaluates them when its image is shown.
         RenPyVariables switchVars = new RenPyVariables();
         switchVars.vars.put("use_alternate_condition_switch_test", Boolean.FALSE);
         Object switchValue = switchVars.eval("ConditionSwitch('use_alternate_condition_switch_test', 'alternate.png', 'True', 'default.png', predict_all=False)");
@@ -2222,7 +2168,6 @@ label start:
         eq(conditional.select(), "alternate.png", "ConditionSwitch reevaluates conditions after variables change");
         throwsRenPy(() -> switchVars.eval("ConditionSwitch('True')"), "ConditionSwitch rejects an incomplete pair", "even number");
 
-        // разбор: LiveComposite, im.Composite, размер None
         RenPyVariables v = new RenPyVariables(); Rec host = new Rec(); List<Object> defined = new ArrayList<>();
         Rec capture = new Rec() { @Override public void defineImage(List<String> n, Object val) { defined.add(val); } };
         run("image a one = LiveComposite((100, 200), (0, 0), \"base.png\", (50, 100), \"face.png\")\n"
@@ -2233,7 +2178,6 @@ label start:
         throwsRenPy(() -> run("image a bad = LiveComposite((10, 10), (0, 0))\nlabel start:\n    return\n", new Rec(), new RenPyVariables(), 0), "composite needs pairs", "pairs");
         throwsRenPy(() -> run("image a bad = LiveComposite((10, 10))\nlabel start:\n    return\n", new Rec(), new RenPyVariables(), 0), "composite needs a layer", "at least one layer");
 
-        // отрисовка: слои масштабируются вместе с zoom и позицией спрайта
         Recording rb = new Recording(); rb.sizes.put("base.png", new int[]{100, 200}); rb.sizes.put("face.png", new int[]{10, 20});
         SceneState sc = new SceneState();
         Sprite sp = new Sprite("a", List.of("a", "one"), ImageSource.composite(100, 200, List.of(new ImageSource.Layer(0, 0, "base.png"), new ImageSource.Layer(50, 100, "face.png"))), false,
@@ -2241,17 +2185,14 @@ label start:
         sc.show(sp); sc.commit();
         new DDLCCharacterRenderer().render(rb, Stage.fit(1280, 720, 1280, 720), sc);
         eq(rb.draws, List.of("base.png@0,0 200x400", "face.png@100,200 20x40"), "composite layers scale with zoom");
-        // тот же спрайт на экране в 2 раза меньше (масштабирование под разрешение)
         rb.draws.clear();
         new DDLCCharacterRenderer().render(rb, Stage.fit(640, 360, 1280, 720), sc);
         eq(rb.draws, List.of("base.png@0,0 100x200", "face.png@50,100 10x20"), "composite scales with the screen");
-        // размер None берётся у первого слоя; отсутствующий слой пропускается
         rb.draws.clear(); rb.sizes.remove("face.png");
         Sprite sp2 = new Sprite("b", List.of("b"), ImageSource.composite(0, 0, List.of(new ImageSource.Layer(0, 0, "base.png"), new ImageSource.Layer(1, 1, "face.png"))), false, new Transform().with("xalign", 0.0).with("yalign", 0.0));
         SceneState sc2 = new SceneState(); sc2.show(sp2); sc2.commit();
         new DDLCCharacterRenderer().render(rb, Stage.fit(1280, 720, 1280, 720), sc2);
         eq(rb.draws, List.of("base.png@0,0 100x200"), "size from first layer, missing layer skipped");
-        // Character poses are submitted as one native 960x960 image before GPU scaling.
         Recording baked = new Recording(); baked.bakeComposites = true;
         ImageSource yuriPose = ImageSource.composite(960, 960, List.of(
                 new ImageSource.Layer(0, 0, "images/yuri/1l.png"),
@@ -2262,14 +2203,12 @@ label start:
                 "Yuri's split character pose is baked into one 960x960 texture before scaling");
         check(baked.draws.isEmpty(), "character composite rendering does not submit individual texture layers");
 
-        // фон-композиция растягивается на сцену
         rb.draws.clear(); rb.sizes.put("face.png", new int[]{10, 20});
         SceneState sc3 = new SceneState();
         sc3.scene(new Sprite("bg", List.of("bg"), ImageSource.composite(640, 360, List.of(new ImageSource.Layer(0, 0, "base.png"))), true, new Transform())); sc3.commit();
         new DDLCBackgroundRenderer().render(rb, Stage.fit(1280, 720, 1280, 720), sc3);
         eq(rb.draws, List.of("base.png@0,0 200x400"), "composite background layer geometry");
 
-        // xcenter / ycenter и правила слияния
         Transform.Placement p = new Transform().with("xcenter", 640L).with("ycenter", 360L).place(100, 100, 1280, 720, true);
         check(p.x() == 590 && p.y() == 310, "xcenter/ycenter place the image centre");
         Transform.Placement q = new Transform().with("xcenter", 0.5).with("ycenter", 1.0).place(200, 100, 1280, 720, true);
@@ -2279,11 +2218,8 @@ label start:
         check(merged.props.containsKey("xcenter") && !merged.props.containsKey("xalign") && merged.props.containsKey("yalign"), "xcenter replaces xalign, keeps y");
         check(!new Transform().with("xcenter", 1L).merged(new Transform().with("xalign", 1.0)).props.containsKey("xcenter"), "xalign replaces xcenter");
 
-        // сквозной случай: transform с center, composite-изображение, show и композиция в SceneManager
         MemoryProvider mp = new MemoryProvider("t").put("images/base.png", PngWriter.encode(100, 200, new int[20000])).put("images/face.png", PngWriter.encode(10, 20, new int[200]));
 
-        // The fixed Text displayable used by DDLC's console caret is rendered as
-        // text with the displayable's own anchor/xpos/ypos, not as an image path.
         AudioMixer textMixer = new AudioMixer(new NullAudioBackend(), new VnSettings(), mp, x -> {});
         DDLCSceneManager textManager = new DDLCSceneManager(mp, textMixer, x -> {});
         Script textScript = new Script();
@@ -2368,7 +2304,6 @@ label start:
         eq(r3.draws, List.of("images/base.png@590,620 100x200", "images/face.png@630,680 10x20"), "end-to-end composite sprite position");
         check(logs.isEmpty(), "no warnings: " + logs);
 
-        // End-to-end ConditionSwitch selection through image definition and SceneManager.
         RenPyVariables switchRuntime = new RenPyVariables();
         switchRuntime.vars.put("switch_flag", Boolean.TRUE);
         DDLCSceneManager switchMgr = new DDLCSceneManager(mp,
@@ -2388,13 +2323,11 @@ label start:
         check(secondSwitchSprite != null && secondSwitchSprite.source.path().equals("images/face.png"),
                 "ConditionSwitch re-evaluates after a later script variable change and re-show");
 
-        // сохранение/загрузка сцены с композицией
         List<Object> snap = mgr.snapshot(); mgr.restore(snap);
         check(mgr.scene.find("k") != null && mgr.scene.find("k").source.composite(), "composite sprite survives save/restore");
     }
 
 
-    // ---------------------------------------------------------------- анимированный ATL (этап 2)
     static Map<String, AtlProgram> compileAtl(String src, List<String> warnings) {
         Map<String, AtlProgram> progs = new LinkedHashMap<>();
         Rec host = new Rec() { @Override public void defineAnimatedTransform(String n, AtlProgram p) { progs.put(n, p); } };
@@ -2407,7 +2340,6 @@ label start:
 
     static void testAtl() {
         for (String[] sample : List.of(
-                // Ren'Py: easein_* decelerates (ends softly), easeout_* accelerates (starts softly).
                 new String[]{"easein_quad", "0.75"},
                 new String[]{"easeout_quad", "0.25"},
                 new String[]{"easein_quint", "0.96875"},
@@ -2494,18 +2426,15 @@ transform grouped:
         AtlProgram g = p.get("grouped");
         check(near(g.evaluate(0.5).get("xoffset"), 5, 1e-9) && near(g.evaluate(1.5).get("xoffset"), 10, 1e-9) && Objects.equals(g.evaluate(2.5).get("yoffset"), 3L) && near(g.evaluate(2.5).get("xoffset"), 10, 1e-9), "block with repeat (2nd pass 10->10), then continues; int targets round to pixels");
 
-        // предупреждения вместо падения; ошибки с номерами строк
         List<String> w2 = new ArrayList<>();
         Map<String, AtlProgram> q = compileAtl("transform odd:\n    linear 1.0 xalign 1.0\n    function foo\n    linear 1.0 crop (0, 0, 1, 1)\n    on hide:\n        linear 1 alpha 0\n", w2);
         check(q.containsKey("odd") && w2.size() == 3 && w2.get(0).contains("function"), "unsupported ATL is skipped with warnings: " + w2);
         throwsRenPy(() -> compileAtl("transform bad:\n    repeat\n    linear 1.0 xalign 1.0\n", new ArrayList<>()), "repeat must be last", "atl.rpy:2");
         throwsRenPy(() -> compileAtl("transform bad:\n    linear 1.0\n", new ArrayList<>()), "interpolation needs a property", "at least one property");
         throwsRenPy(() -> compileAtl("transform bad:\n    linear -1.0 xalign 1.0\n", new ArrayList<>()), "negative duration", "negative");
-        // статический transform по-прежнему идёт старым путём
         Rec rec = new Rec(); run("transform st:\n    xalign 0.3\n    yalign 1.0\nlabel start:\n    return\n", rec, new RenPyVariables(), 0);
         check(rec.log.contains("transform st"), "static transform stays static");
 
-        // в сцене: анимация идёт по часам сцены и не перезапускается при show без at
         MemoryProvider mp = new MemoryProvider("t").put("images/k.png", PngWriter.encode(100, 100, new int[10000]));
         DDLCSceneManager mgr = new DDLCSceneManager(mp, new AudioMixer(new NullAudioBackend(), new VnSettings(), mp, x -> {}), x -> {});
         Script sc = new Script();
@@ -2519,22 +2448,19 @@ transform grouped:
         eq(rb.draws.get(0), "images/k.png@0,0 100x100", "animation starts at the left edge");
         mgr.scene.tick(1.0); rb.draws.clear(); new DDLCCharacterRenderer().render(rb, stg, mgr.scene);
         eq(rb.draws.get(0), "images/k.png@590,0 100x100", "halfway after 1 second of scene time");
-        in.step(); mgr.scene.commit(); mgr.scene.tick(0.5);      // show k b — без at: transform тот же, анимация идёт дальше
+        in.step(); mgr.scene.commit(); mgr.scene.tick(0.5);
         rb.draws.clear(); new DDLCCharacterRenderer().render(rb, stg, mgr.scene);
         eq(rb.draws.get(0), "images/k.png@885,0 100x100", "attribute change keeps the animation running");
-        in.step(); mgr.scene.commit();                          // show k a at slide — новый показ с at: перезапуск
+        in.step(); mgr.scene.commit();
         rb.draws.clear(); new DDLCCharacterRenderer().render(rb, stg, mgr.scene);
         eq(rb.draws.get(0), "images/k.png@0,0 100x100", "explicit 'at' restarts the animation");
-        // сложение: статический left + анимированный bob
         Transform comb = new Transform().with("xalign", 0.0).with("yalign", 1.0).merged(Transform.animated(bob));
         Transform.Placement pl = comb.place(100, 100, 1280, 720, true, 1.0);
         check(pl.x() == 0 && pl.y() == 720 - 100 - 10, "static position + animated yoffset combine");
-        // сохранение/загрузка сцены не теряет анимированный transform
         mgr.restore(mgr.snapshot()); check(mgr.scene.find("k").transform.animated(), "animated transform survives save/restore");
     }
 
 
-    // ---------------------------------------------------------------- главное меню (этап 3)
     static void click(VnSession s, String label) { float[] c = s.menu().buttonCenter(label); check(c != null, "button exists: " + label); if (c != null) s.mousePressed(c[0], c[1], 0); }
 
     static final class Cap implements RenderBackend {
@@ -2744,12 +2670,10 @@ transform grouped:
         eq(half.draws, List.of("hero.png@515,210 100x150"), "layers scale with the screen");
         menu.show(DDLCMenu.Screen.SETTINGS); lay.clear(); menu.render(lay, Stage.fit(1280, 720, 1280, 720)); check(lay.draws.isEmpty(), "layers only on the main screen");
         menu.show(DDLCMenu.Screen.MAIN);
-        Cap missing = new Cap(1280, 720);   // фон из темы недоступен -> встроенное оформление, без падений
+        Cap missing = new Cap(1280, 720);
         menu.setTheme(new MenuTheme(0xFFFFFFFF, new MenuTheme.Background("nope.png", "cover"), List.of(), MenuTheme.defaults().buttons()));
         menu.render(missing, Stage.fit(1280, 720, 1280, 720)); check(missing.draws.isEmpty() && missing.texts.contains("DokiCraft"), "missing theme image falls back to the built-in art");
 
-        // Normal Act 2 menu keeps the pink DDLC presentation and colored M/N/Y art;
-        // only Sayori's original slot is replaced by the real indexed break texture.
         MenuTheme actTwoTheme = new MenuTheme(0xFFFFFFFF,
                 new MenuTheme.Background("gui/menu_bg.png", "menu"),
                 List.of(new MenuTheme.Layer("gui/overlay/main_menu.png", "left", "top", 0, 0, 1280, 720)),
@@ -2792,8 +2716,6 @@ transform grouped:
                                 .stream().anyMatch(t::contains)),
                 "normal Act 2 main menu keeps pink background/panel/logo and colored M/N/Y with Sayori break art");
 
-        // The 1/64 ghost easter egg shows all four monochrome portraits on white,
-        // then briefly zooms Monika before the automatic quit callback.
         menu.setGhostMenu(true);
         menu.show(DDLCMenu.Screen.MAIN);
         menu.setActTwo(true);
@@ -2828,7 +2750,6 @@ transform grouped:
                         && !VnSession.shouldUseGhostMenu(2, noGhostRoll),
                 "ghost menu is limited to playthrough 1 and absent on ordinary sessions");
 
-        // «box»-стиль и справка
         menu.setTheme(new MenuTheme(0xFFFFFFFF, null, List.of(), new MenuTheme.Buttons("box", 0, 0, 58, 38, 0xFFFFFFFF, 0xFFFFFFFF, 0xFF000000)));
         float[] c = menu.buttonCenter("Quit"); check(c != null && c[0] == 970, "box style layout");
         menu.setTheme(null); menu.show(DDLCMenu.Screen.HELP); Cap help = new Cap(1280, 720); menu.render(help, Stage.fit(1280, 720, 1280, 720));
@@ -2845,7 +2766,6 @@ transform grouped:
         check(sounds[1] == 1 && menu.screen() == DDLCMenu.Screen.LOAD, "menu activation triggers select sound hook");
 
         menu.show(DDLCMenu.Screen.MAIN);
-        // The original navigation panel waits 1.5s, then slides in over the next 1.0s.
         Cap panelProbe = new Cap(1280, 720);
         panelProbe.sizes.put("main_menu_overlay.png", new int[]{1280, 720});
         MenuTheme panelTheme = new MenuTheme(0xFFFFFFFF, null,
@@ -2896,7 +2816,6 @@ transform grouped:
                 && cap.draws.stream().filter(x -> x.startsWith("petal.png@" )).count() == 3,
                 "animated menu renders character cascade, Bounce Out logo at x=115 y=20 size 265x265, and particles");
 
-        // GameMenu uses its own left navigation arc and a complete eight-item column.
         menu.show(DDLCMenu.Screen.PAUSE);
         Cap pauseMenu = new Cap(1280, 720);
         pauseMenu.sizes.put("gui/overlay/game_menu.png", new int[]{1280, 720});
@@ -2945,7 +2864,6 @@ transform grouped:
                 "Act 4 main menu restores Sayori and hides Monika completely");
     }
 
-    /** Тонкая обёртка: тот же Cap, но с экраном 1920x1080. */
     static final class CapView implements RenderBackend {
         final Cap c; CapView(Cap c) { this.c = c; }
         public int width() { return 1920; } public int height() { return 1080; }
@@ -2968,7 +2886,6 @@ transform grouped:
         s.key(VnKey.MENU); eq(s.menuScreen(), DDLCMenu.Screen.MAIN, "Esc goes back to the main menu");
         eq(s.menu().focusIndex(), 2, "Back restores the highlighted button");
         s.key(VnKey.UP); s.key(VnKey.UP); eq(s.menu().focusIndex(), 0, "Up moves focus"); s.key(VnKey.UP); eq(s.menu().focusIndex(), 4, "Up from the first button wraps to the last");
-        // «Load Game» без сохранений
         click(s, "Load Game"); eq(s.menuScreen(), DDLCMenu.Screen.LOAD, "Load Game opens the saves screen");
         cap.clear(); s.render(cap, 0.05); check(cap.texts.contains("No saved games found."), "empty load screen shows a message");
         float[] slot1 = s.menu().buttonCenter("#1"); s.mousePressed(slot1[0], slot1[1], 0);
@@ -2978,10 +2895,8 @@ transform grouped:
         check(s.isSuspendedToMinecraft(), "Minecraft menu action suspends the VN session without resetting its interaction");
         s.resumeFromMinecraft(); check(!s.isSuspendedToMinecraft(), "VN session can resume after returning from Minecraft");
         click(s, "Settings"); eq(s.menuScreen(), DDLCMenu.Screen.SETTINGS, "Settings opens by mouse"); s.key(VnKey.MENU);
-        // Quit с клавиатуры
         for (int i = 0; i < 5 && s.menu().focusIndex() != 4; i++) s.key(VnKey.DOWN);
         eq(s.menu().focusIndex(), 4, "focus on Quit"); s.key(VnKey.ADVANCE); check(quit[0], "Quit closes the game via host");
-        // New Game с клавиатуры, потом выбор ответа стрелками
         Path gameData = Files.createTempDirectory("doki-menu2");
         VnSession g = new VnSession(new DokiConfig(gameData.resolve("no-ddlc-install").toString(), "", "start", 1280, 720), gameData, null, new NullAudioBackend(), () -> {}, x -> {});
         Cap gc = new Cap(1280, 720); gc.res = g.resources(); g.render(gc, 0.05);
@@ -3165,8 +3080,6 @@ label ch0_kill:
                 "renpy.file(...).read() preserves binary .chr bytes exactly, including non-UTF-8 values");
         first.close();
 
-        // The saves/firstrun marker makes story deletion persistent: do not restore
-        // the file from the original install on the next launch. The script must jump.
         Files.delete(sandboxCharacter);
         VnSession afterDeletion = new VnSession(cfg, data, null, new NullAudioBackend(), () -> {}, x -> {});
         afterDeletion.newGame();
@@ -3190,7 +3103,6 @@ label ch0_kill:
         Files.writeString(sourceCharacters.resolve("yuri.chr"), "yuri-original\n", StandardCharsets.UTF_8);
 
         Path data = Files.createTempDirectory("doki-firstrun-data");
-        // Remove the obsolete duplicate location produced by an earlier prototype.
         Path legacyGameMarker = Files.createDirectories(data.resolve("game")).resolve("firstrun");
         Files.writeString(legacyGameMarker, "duplicate\n", StandardCharsets.UTF_8);
         DokiConfig cfg = new DokiConfig(install.toString(), "", "start", 1280, 720);
@@ -3238,8 +3150,6 @@ label ch0_kill:
                 "firstrun remains loadable on later launches");
         continued.close();
 
-        // The script's loadable/file check must follow the physical marker only,
-        // even when a persistent.json from an earlier playthrough is still present.
         check(Files.isRegularFile(data.resolve("saves/persistent.json")),
                 "persistent.json exists before testing a marker-only reset");
         Files.delete(data.resolve("saves/firstrun"));
@@ -3257,8 +3167,6 @@ label ch0_kill:
         markerOnlyReset.close();
         Files.deleteIfExists(data.resolve("saves/firstrun"));
 
-        // Removing the two persistent reset files must not recreate characters while
-        // the private characters/ directory still exists: absence is story state.
         Files.deleteIfExists(data.resolve("saves/firstrun"));
         Files.deleteIfExists(data.resolve("saves/persistent.json"));
         Files.deleteIfExists(data.resolve("persistent.json"));
@@ -3281,7 +3189,6 @@ label ch0_kill:
                 "restore_all_characters leaves the original DDLC character file unchanged");
         resetMarkerOnly.close();
 
-        // To reseed the canonical source files, the user must remove the whole workspace.
         try (var paths = Files.walk(data.resolve("characters"))) {
             for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
         }
@@ -3300,7 +3207,6 @@ label ch0_kill:
                 "saving persistent after a clean workspace creates a new firstrun marker");
         newWorkspace.close();
 
-        // An already-existing empty directory is also intentional and must not be seeded.
         Path emptyData = Files.createTempDirectory("doki-existing-empty-character-workspace");
         Files.createDirectories(emptyData.resolve("characters"));
         VnSession emptyWorkspace = new VnSession(cfg, emptyData, null, new NullAudioBackend(), () -> {}, x -> {});
@@ -3433,7 +3339,6 @@ label start:
     return
 """, StandardCharsets.UTF_8);
         Path quickData = Files.createTempDirectory("doki-startup-quick-ending-data");
-        // Pre-create the private folder but do not add sayori.chr: startup must not reseed it.
         Files.createDirectories(quickData.resolve("characters"));
         VnSession quick = new VnSession(new DokiConfig(quickInstall.toString(), "", "start", 1280, 720),
                 quickData, null, new NullAudioBackend(), () -> {}, logs::add);
@@ -3826,8 +3731,8 @@ label start:
             check(session.currentInteraction() instanceof Interaction.Menu menu
                             && menu.choices().equals(List.of("First option", "Second option")),
                     "script-driven display_menu opens the standard interactive choice layer");
-            session.key(VnKey.DOWN); // Start highlighting the first option.
-            session.key(VnKey.DOWN); // Move to the second option.
+            session.key(VnKey.DOWN);
+            session.key(VnKey.DOWN);
             session.key(VnKey.ADVANCE);
             check(session.currentInteraction() instanceof Interaction.Say say
                             && say.text().equals("Returned value: 202"),
@@ -4069,7 +3974,6 @@ label poem:
                         && ((List<?>) session.variables().vars.get("y_poemappeal")).get(1).equals(-1L),
                 "Natsuki and Yuri appeal lists retain their low-score entries without missing-index failures");
 
-        // Simulate older saves that serialized the appeal arrays as maps with string keys.
         for (String key : List.of("s_poemappeal", "n_poemappeal", "y_poemappeal")) {
             Map<String, Object> oldMap = new LinkedHashMap<>();
             oldMap.put("0", -1L); oldMap.put("1", 1L);
@@ -4087,7 +3991,6 @@ label poem:
         }
         session.close();
 
-        // The third playthrough is a separate Monika-only glitch poem, not Act 2.
         Path actThreeData = Files.createTempDirectory("doki-poem-act3-data");
         VnSession actThreeSession = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
                 actThreeData, null, new NullAudioBackend(), () -> {}, logs::add);
@@ -4212,8 +4115,8 @@ label start:
         check(session.currentInteraction() instanceof Interaction.Say say
                         && say.text().equals("Timed hard pause completed"),
                 "timed renpy.pause resumes the Python script only after the requested delay");
-        session.key(VnKey.ADVANCE); // complete the typewriter animation
-        session.key(VnKey.ADVANCE); // advance to the following Python pause
+        session.key(VnKey.ADVANCE);
+        session.key(VnKey.ADVANCE);
         check(session.currentInteraction() instanceof Interaction.Pause hard
                         && hard.seconds() < 0 && hard.hard(),
                 "renpy.pause(delay=None, hard=True) creates an indefinite hard pause");
@@ -4808,8 +4711,6 @@ label credits:
                 "autoload redirect preserves persistent.playthrough == 2");
         Files.delete(characters.resolve("monika.chr"));
         session.close();
-        // Recreate the game session against the same persistent state, as a real
-        // relaunch after Monika's character file has been removed would do.
         session = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
                 data, null, new NullAudioBackend(), () -> {}, log::add);
         check(Boolean.TRUE.equals(session.variables().eval("act4_entered"))
@@ -4881,9 +4782,6 @@ label restart_by_target:
 
         Path skipInstall = Files.createTempDirectory("doki-is-skipping");
         Path skipGame = Files.createDirectories(skipInstall.resolve("game"));
-        // DDLCResourceLoader recognises a local loose game folder by its standard
-        // images/ tree. Without it this fixture silently loaded the sample provider,
-        // leaving the session in MENU and making all three skip-state assertions false.
         Files.createDirectories(skipGame.resolve("images"));
         Files.writeString(skipGame.resolve("script.rpy"),
                 "label start:\n    \"Skip state probe\"\n    return\n", StandardCharsets.UTF_8);
@@ -4956,7 +4854,6 @@ label monika_line:
         eq(session.currentDialogueCps(), 30,
                 "Act 3 Monika's typewriter speed is fixed at 30 CPS regardless of Settings");
         session.render(new Cap(1280, 720), 0.05);
-        // This is the same API the quick-menu Skip button and Ctrl adapter call.
         session.setSkipping(true);
         check(session.currentInteraction() instanceof Interaction.Say reprimand
                         && reprimand.text().equals("Hey! Don't skip me!"),
@@ -5077,8 +4974,6 @@ label monika_line:
                         && file.path().equals("images/cg/monika/mask.png"),
                 "mask_test is published in the global store before LiveComposite init/baking");
 
-        // The compiled room can be a LiveComposite with a 960x540 source canvas. It
-        // must be a scene/background composite rather than the 960px character pass.
         DDLCSceneManager manager = session.sceneManager();
         manager.scene.clearAll();
         List<ImageValue.Layer> roomLayers = List.of(
@@ -5124,7 +5019,6 @@ label monika_line:
                         && characterRoomRender.draws.stream().allMatch(draw -> draw.endsWith("@0,0 1280x720")),
                 "a seated Monika composite named 'monika' is rendered across the full 1280x720 canvas");
 
-        // ATL transforms are evaluated from the scene clock on each render frame.
         manager.scene.clearAll();
         Map<String, AtlProgram> motion = compileAtl("""
 transform space_bg_motion:
