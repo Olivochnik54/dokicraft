@@ -38,8 +38,16 @@ gradle :fabric:build
 
 Your compiled `.jar` will show up in `fabric/build/libs/`.
 
+---
 
-Notes & Disclaimer
+## Known Issues
 
-- Known quirks: Third-party DDLC mods and fan translations aren't officially supported yet (the engine expects a vanilla DDLC installation), and certain complex ATL transitions may look slightly off.
+- Performance drops on possessed text: Lines using Act 2 possessed text styles (especially during Yuri's long Act 2 weekend scene) can cause heavy FPS drops while on screen.
+- Static chibis: Chibi stickers in the poem mini-game and the end credits do not have their idle animations yet.
+- Act 1 finale & glitch visuals: In the Act 1 ending, some glitch screens / ghost character variants do not render properly.
+- Steam auto-detection: Automatic detection of the Steam DDLC folder may not work on all setups; you may need to select the game folder manually.
+- No mod or fan-translation support: Third-party DDLC mods and fan translations are not supported yet — the engine expects a vanilla DDLC installation.
+
+### Notes & Disclaimer
+
 - Disclaimer: DokiCraft is an unofficial hobby project and is not affiliated with Team Salvato. All rights to Doki Doki Literature Club! belong to Team Salvato.
