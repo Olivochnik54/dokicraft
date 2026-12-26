@@ -43,6 +43,7 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
     private static final class UploadedGlyphAtlas implements AutoCloseable {
         final TtfGlyphAtlas atlas;
         final java.util.List<Identifier> textures = new java.util.ArrayList<>();
+        final java.util.List<Integer> pageRevisions = new java.util.ArrayList<>();
         int uploadedRevision;
         UploadedGlyphAtlas(TtfGlyphAtlas atlas) { this.atlas = atlas; }
         @Override public void close() {
@@ -297,6 +298,9 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
             StringBuilder ascii = new StringBuilder(text);
             for (char c = 32; c < 127; c++) ascii.append(c);
             text = ascii.toString();
+            if (outlineWidthPx > 0.001f)
+                for (int i = 0; i < TtfGlyphAtlas.GLITCH_POOL_SIZE; i++)
+                    uploaded.atlas.outlineGlyph(uploaded.atlas.glitchGlyph(i), radius);
         }
         for (TtfGlyphAtlas.Placement p : uploaded.atlas.layout(text))
             if (outlineWidthPx > 0.001f) uploaded.atlas.outlineGlyph(p.glyph(), radius);
@@ -415,20 +419,29 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
 
     private void refreshGlyphAtlasTextures(UploadedGlyphAtlas uploaded) {
         if (uploaded.uploadedRevision == uploaded.atlas.revision() && !uploaded.textures.isEmpty()) return;
-        retiredTextures.addAll(uploaded.textures);
-        uploaded.textures.clear();
         try {
-            for (TtfGlyphAtlas.Page page : uploaded.atlas.pages()) {
-                NativeImage nativeImage = NativeImage.read(new ByteArrayInputStream(TtfGlyphAtlas.fastPng(page.image())));
+            java.util.List<TtfGlyphAtlas.Page> pages = uploaded.atlas.pages();
+            for (int index = 0; index < pages.size(); index++) {
+                int revision = uploaded.atlas.pageRevision(index);
+                boolean present = index < uploaded.textures.size();
+                if (present && uploaded.pageRevisions.get(index) == revision) continue;
+                NativeImage nativeImage = NativeImage.read(new ByteArrayInputStream(TtfGlyphAtlas.fastPng(pages.get(index).image())));
                 Identifier id = Identifier.fromNamespaceAndPath("dokicraft", "font/atlas_" + (textTextureCounter++));
                 SmoothDynamicTexture texture = new SmoothDynamicTexture(() -> "dokicraft TTF glyph atlas", nativeImage);
                 Minecraft.getInstance().getTextureManager().register(id, texture);
-                uploaded.textures.add(id);
+                if (present) {
+                    retiredTextures.add(uploaded.textures.set(index, id));
+                    uploaded.pageRevisions.set(index, revision);
+                } else {
+                    uploaded.textures.add(id);
+                    uploaded.pageRevisions.add(revision);
+                }
             }
             uploaded.uploadedRevision = uploaded.atlas.revision();
         } catch (Exception ex) {
             for (Identifier id : uploaded.textures) Minecraft.getInstance().getTextureManager().release(id);
             uploaded.textures.clear();
+            uploaded.pageRevisions.clear();
             throw new IllegalStateException("Failed to refresh lazy TTF glyph atlas", ex);
         }
     }
@@ -455,7 +468,27 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
                 FontSpacing.compactAllerSpaces(selected));
     }
 
-    private static float measureFont(java.awt.Font face, String s, float sizePx,
+    private record WidthKey(java.awt.Font face, String text, int sizeBits,
+                            boolean bold, boolean italic, boolean compactSpaces) {}
+    private static final int MAX_WIDTH_CACHE = 4096;
+    private final Map<WidthKey, Float> widthCache = new LinkedHashMap<>(256, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<WidthKey, Float> eldest) {
+            return size() > MAX_WIDTH_CACHE;
+        }
+    };
+
+    private float measureFont(java.awt.Font face, String s, float sizePx,
+                              boolean bold, boolean italic, boolean compactSpaces) {
+        if (s == null || sizePx <= 0) return 0f;
+        WidthKey key = new WidthKey(face, s, Float.floatToIntBits(sizePx), bold, italic, compactSpaces);
+        Float cached = widthCache.get(key);
+        if (cached != null) return cached;
+        float width = computeWidth(face, s, sizePx, bold, italic, compactSpaces);
+        widthCache.put(key, width);
+        return width;
+    }
+
+    private static float computeWidth(java.awt.Font face, String s, float sizePx,
                                      boolean bold, boolean italic, boolean compactSpaces) {
         if (s == null || sizePx <= 0) return 0f;
         java.awt.Font f = face.deriveFont(style(bold, italic), sizePx);
@@ -634,5 +667,7 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
         uiGlyphAtlasesWarmed = false;
         textCacheBytes = 0L;
         fontFaces.clear();
+        widthCache.clear();
+        primedOutlines.clear();
     }
 }

@@ -44,6 +44,7 @@ public final class TtfGlyphAtlas implements AutoCloseable {
     }
 
     private static final class MutablePage {
+        int revision;
         final BufferedImage image = new BufferedImage(PAGE_SIZE, PAGE_SIZE, BufferedImage.TYPE_INT_ARGB);
         int cursorX = PADDING, cursorY = PADDING, rowHeight;
         Graphics2D graphics;
@@ -153,7 +154,15 @@ public final class TtfGlyphAtlas implements AutoCloseable {
     }
 
     private static volatile List<Font> fallbackFaces = List.of();
-    public static void setFallbackFaces(List<Font> faces) { fallbackFaces = List.copyOf(faces); }
+    private record FaceKey(Font primary, int codePoint) {}
+    private static final int MAX_FACE_CACHE = 4096;
+    private static final Map<FaceKey, Font> faceCache = new java.util.concurrent.ConcurrentHashMap<>();
+    public static void setFallbackFaces(List<Font> faces) {
+        List<Font> next = List.copyOf(faces);
+        if (next.equals(fallbackFaces)) return;
+        fallbackFaces = next;
+        faceCache.clear();
+    }
 
     private static boolean isTextCodePoint(int cp) {
         if (cp == 0x2116) return true;
@@ -167,6 +176,11 @@ public final class TtfGlyphAtlas implements AutoCloseable {
 
     public static Font faceFor(Font primary, int cp) {
         if (primary.canDisplay(cp) || !isTextCodePoint(cp)) return primary;
+        if (faceCache.size() >= MAX_FACE_CACHE) faceCache.clear();
+        return faceCache.computeIfAbsent(new FaceKey(primary, cp), key -> fallbackFace(primary, cp));
+    }
+
+    private static Font fallbackFace(Font primary, int cp) {
         for (Font face : fallbackFaces) if (face.canDisplay(cp)) return face.deriveFont(primary.getStyle(), primary.getSize2D());
         Font dialog = new Font(Font.DIALOG, primary.getStyle(), 1).deriveFont(primary.getSize2D());
         return dialog.canDisplay(cp) ? dialog : primary;
@@ -242,6 +256,7 @@ public final class TtfGlyphAtlas implements AutoCloseable {
         page.graphics.drawImage(mask, position[0] + PADDING, position[1] + PADDING, null);
         Glyph grown = new Glyph(mutablePages.size() - 1, position[0] + PADDING, position[1] + PADDING, w, h,
                 glyph.bearingX() - pad / (float) bake, glyph.bearingY() - pad / (float) bake, glyph.advance());
+        page.revision++;
         revision++;
         outlines.put(key, grown);
         return grown;
@@ -283,6 +298,7 @@ public final class TtfGlyphAtlas implements AutoCloseable {
     public int pageCount() { return mutablePages.size(); }
     public int glyphCount() { return glyphs.size(); }
     public int revision() { return revision; }
+    public int pageRevision(int page) { return mutablePages.get(page).revision; }
     public static int rasterSupersampleFactor() { return RASTER_SUPERSAMPLE; }
 
     public Region region(Glyph glyph) {
@@ -326,8 +342,24 @@ public final class TtfGlyphAtlas implements AutoCloseable {
         return glyph != null ? glyph : fallbackGlyph();
     }
 
+    private static final int MAX_LAYOUT_CACHE = 1024;
+    private final Map<String, List<Placement>> layoutCache = new java.util.LinkedHashMap<>(256, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, List<Placement>> eldest) {
+            return size() > MAX_LAYOUT_CACHE;
+        }
+    };
+
     public List<Placement> layout(String text) {
         if (closed || text == null || text.isEmpty()) return List.of();
+        List<Placement> cached = layoutCache.get(text);
+        if (cached == null) {
+            cached = Collections.unmodifiableList(buildLayout(text));
+            layoutCache.put(text, cached);
+        }
+        return cached;
+    }
+
+    private List<Placement> buildLayout(String text) {
         if (!hasGlitchCodePoints(text)) return layoutPlain(text, 0f);
         List<Placement> result = new ArrayList<>(text.length());
         StringBuilder run = new StringBuilder();
@@ -499,6 +531,7 @@ public final class TtfGlyphAtlas implements AutoCloseable {
             mask.flush();
             Glyph baked = new Glyph(mutablePages.size() - 1, position[0] + PADDING, position[1] + PADDING, width, height,
                     (float) bounds.getX(), (float) bounds.getY(), advance);
+            page.revision++;
             revision++;
             return baked;
         }
@@ -534,6 +567,7 @@ public final class TtfGlyphAtlas implements AutoCloseable {
         highResolution.flush();
         Glyph result = new Glyph(mutablePages.size() - 1, position[0] + PADDING, position[1] + PADDING, width, height,
                 (float) bounds.getX(), (float) bounds.getY(), advance);
+        page.revision++;
         revision++;
         return result;
     }
@@ -559,6 +593,6 @@ public final class TtfGlyphAtlas implements AutoCloseable {
         closed = true;
         closePageGraphics();
         for (MutablePage page : mutablePages) page.image.flush();
-        mutablePages.clear(); outlines.clear(); glyphs.clear(); fallbackGlyphs.clear(); usedFallbacks.clear(); codePointGlyphs.clear();
+        mutablePages.clear(); outlines.clear(); glyphs.clear(); fallbackGlyphs.clear(); usedFallbacks.clear(); codePointGlyphs.clear(); layoutCache.clear();
     }
 }

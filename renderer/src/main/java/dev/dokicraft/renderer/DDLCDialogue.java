@@ -3,7 +3,9 @@ package dev.dokicraft.renderer;
 import dev.dokicraft.resources.ResourceProvider;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class DDLCDialogue {
     private static final String ALLER_REGULAR_FONT = "gui/font/aller_rg.ttf";
@@ -38,6 +40,9 @@ public final class DDLCDialogue {
     private float layoutScale;
     private RenderBackend layoutBackend;
     private ResourceProvider layoutResources;
+    private float layoutLineHeight;
+    private record EditedGlyphs(String[] chars, int[] starts, float[] offsets) {}
+    private final Map<TextLayout.Piece, EditedGlyphs> editedCache = new IdentityHashMap<>();
 
     private String caption; private String captionName; private List<String> choices = new ArrayList<>(); private int hover = -1;
 
@@ -185,21 +190,17 @@ public final class DDLCDialogue {
                     NAME_OUTLINE_PX * st.scale());
         }
         float maxW = TextLayout.TEXT_WIDTH;
-        boolean tallMarks = raw.codePoints().anyMatch(cp -> {
-            int type = Character.getType(cp);
-            return type == Character.NON_SPACING_MARK || type == Character.COMBINING_SPACING_MARK
-                    || type == Character.ENCLOSING_MARK;
-        });
-        float lineHeight = tallMarks ? TEXT_SIZE * 1.62f : LINE_H;
         float textTop = BOX_Y + 24f;
         if (cacheLines == null || layoutSource != parsed || layoutScale != st.scale()
                 || layoutBackend != b || layoutResources != resources) {
             RichText.Parsed renderParsed = withFontFallbacks(parsed, resources);
             cacheLines = TextLayout.wrap(renderParsed, b, st, TEXT_SIZE, maxW);
             layoutSource = parsed; layoutScale = st.scale(); layoutBackend = b; layoutResources = resources;
+            layoutLineHeight = hasTallMarks(raw) ? TEXT_SIZE * 1.62f : LINE_H;
             for (RichText.Run run : renderParsed.runs())
-                b.prepareText(run.font(), run.text().replace("\n", ""), TEXT_SIZE * st.scale(), run.bold(),
+                b.prepareText(run.font(), run.text().replace("\n", ""), TEXT_SIZE * st.scale(), run.bold() && !run.edited(),
                         run.italic(), (run.edited() ? EDITED_OUTLINE_PX : DIALOGUE_OUTLINE_PX) * st.scale());
+            cacheEditedGlyphs(b, st, resources);
         }
         int shown = (int) revealed;
         float y = textTop;
@@ -207,28 +208,23 @@ public final class DDLCDialogue {
             for (TextLayout.Piece p : line.pieces()) {
                 int vis = Math.min(p.text().length(), shown - p.start());
                 if (vis <= 0) continue;
-                String t = p.text().substring(0, vis);
                 int fill = p.color() != 0 ? p.color() : 0xFFFFFFFF;
-                String font = p.font();
-                if (font == null || font.isBlank()) font = bodyFont(resources);
-                if (resources != null && !resources.exists(font)) font = bodyFont(resources);
+                String font = drawFontFor(p, resources);
                 if (p.edited()) {
-                    float cx = BOX_X + PAD + p.x();
-                    for (int ci = 0; ci < t.length(); ) {
-                        int cp = t.codePointAt(ci); ci += Character.charCount(cp);
-                        String ch = new String(Character.toChars(cp));
-                        b.textOutlinedWithFont(font, ch, st.x(cx), st.y(y), TEXT_SIZE * st.scale(), fill,
-                                EDITED_OUTLINE_ARGB, false, p.italic(), 1f, EDITED_OUTLINE_PX * st.scale());
-                        cx += Draw.widthWithFont(b, st, font, ch, TEXT_SIZE, false, p.italic()) + TextLayout.EDITED_KERNING;
-                    }
+                    EditedGlyphs glyphs = editedCache.get(p);
+                    for (int i = 0; i < glyphs.chars().length && glyphs.starts()[i] < vis; i++)
+                        b.textOutlinedWithFont(font, glyphs.chars()[i], st.x(BOX_X + PAD + p.x() + glyphs.offsets()[i]),
+                                st.y(y), TEXT_SIZE * st.scale(), fill, EDITED_OUTLINE_ARGB, false, p.italic(), 1f,
+                                EDITED_OUTLINE_PX * st.scale());
                     continue;
                 }
+                String t = p.text().substring(0, vis);
                 boolean bold = p.bold();
                 b.textOutlinedWithFont(font, t, st.x(BOX_X + PAD + p.x()), st.y(y),
                         TEXT_SIZE * st.scale(), fill, DIALOGUE_OUTLINE_ARGB, bold, p.italic(), 1f,
                         DIALOGUE_OUTLINE_PX * st.scale());
             }
-            y += lineHeight;
+            y += layoutLineHeight;
         }
         if (isComplete() || waitingClick) {
             float bob = (float) (Math.sin(System.nanoTime() / 2.5e8) * 2.2);
@@ -240,6 +236,47 @@ public final class DDLCDialogue {
                     20f * st.scale(), 20f * st.scale(), pulse)) {
             } else {
                 Draw.text(b, st, "\u25BC", iconX, iconY + 2f, 16, Theme.PINK, false, false, false);
+            }
+        }
+    }
+
+    private static boolean hasTallMarks(String text) {
+        return text.codePoints().anyMatch(cp -> {
+            int type = Character.getType(cp);
+            return type == Character.NON_SPACING_MARK || type == Character.COMBINING_SPACING_MARK
+                    || type == Character.ENCLOSING_MARK;
+        });
+    }
+
+    private static String drawFontFor(TextLayout.Piece piece, ResourceProvider resources) {
+        String font = piece.font();
+        if (font == null || font.isBlank()) return bodyFont(resources);
+        if (resources != null && !resources.exists(font)) return bodyFont(resources);
+        return font;
+    }
+
+    private void cacheEditedGlyphs(RenderBackend b, Stage st, ResourceProvider resources) {
+        editedCache.clear();
+        for (TextLayout.Line line : cacheLines) {
+            for (TextLayout.Piece piece : line.pieces()) {
+                if (!piece.edited()) continue;
+                String font = drawFontFor(piece, resources);
+                String text = piece.text();
+                int count = text.codePointCount(0, text.length());
+                String[] chars = new String[count];
+                int[] starts = new int[count];
+                float[] offsets = new float[count];
+                float offset = 0f;
+                for (int i = 0, at = 0; i < count; i++) {
+                    int cp = text.codePointAt(at);
+                    chars[i] = Character.toString(cp);
+                    starts[i] = at;
+                    offsets[i] = offset;
+                    offset += Draw.widthWithFont(b, st, font, chars[i], TEXT_SIZE, false, piece.italic())
+                            + TextLayout.EDITED_KERNING;
+                    at += Character.charCount(cp);
+                }
+                editedCache.put(piece, new EditedGlyphs(chars, starts, offsets));
             }
         }
     }
