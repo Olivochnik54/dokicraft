@@ -1,0 +1,6 @@
+dependencies {
+    api project(':renpy')
+    // DDLCDialogue exposes ResourceProvider in its public render(...) signature.
+    // Keep this as api so downstream modules (common/fabric) see the type transitively.
+    api project(':resources')
+}

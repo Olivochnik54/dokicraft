@@ -1,0 +1,157 @@
+dependencies {
+    api project(':renpy')
+    api project(':resources')
+    api project(':renderer')
+}
+
+// Автономные проверки движка (без JUnit): ./gradlew :common:selfTest
+tasks.register('selfTest', JavaExec) {
+    group = 'verification'
+    description = 'Runs the DokiCraft engine self-tests'
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.dokicraft.test.EngineSelfTest'
+    systemProperty 'java.awt.headless', 'true'
+}
+check.dependsOn 'selfTest'
+
+// Отчёт о содержимом локальной копии игры (только имена файлов):
+//   ./gradlew :common:dumpIndex -PgameDir="C:/Program Files (x86)/Steam/steamapps/common/Doki Doki Literature Club" [-PindexOut=index.txt]
+tasks.register('dumpIndex', JavaExec) {
+    group = 'help'
+    description = 'Lists the files inside a local game copy (folders and .rpa archives)'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'dev.dokicraft.resources.ResourceIndexReport'
+    doFirst {
+        if (!project.hasProperty('gameDir')) throw new GradleException('Pass -PgameDir=<install or game folder>')
+        args project.property('gameDir')
+        if (project.hasProperty('indexOut')) args project.property('indexOut')
+    }
+}
+
+
+// Метаданные реальных файлов меню из loose files и RPA; оригиналы не извлекаются на диск.
+tasks.register('inspectMenuResources', JavaExec) {
+    group = 'help'
+    description = 'Inspects local DDLC menu image/font/audio metadata and printable screen script constants'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'dev.dokicraft.resources.MenuResourceInspector'
+    doFirst {
+        if (!project.hasProperty('gameDir')) throw new GradleException('Pass -PgameDir=<install or game folder>')
+        args project.property('gameDir')
+        if (project.hasProperty('analysisOut')) args project.property('analysisOut')
+    }
+}
+
+// Synthetic-only test for compiled Ren'Py AST -> DokiCraft Node graph import.
+tasks.register('rpycImportSelfTest', JavaExec) {
+    group = 'verification'
+    description = 'Tests compiled-script AST import, interpreter execution, and VnSession resource loading with synthetic data'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.dokicraft.test.RpycScriptImporterSelfTest'
+}
+check.dependsOn 'rpycImportSelfTest'
+
+// Regression for the Ren'Py Character.display_args contract used by Act 3.
+tasks.register('step1265DynamicCharacterSelfTest', JavaExec) {
+    group = 'verification'
+    description = 'Tests DynamicCharacter.display_args access, defaults, and mutation'
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.dokicraft.test.Step1265DynamicCharacterDisplayArgsSelfTest'
+    systemProperty 'java.awt.headless', 'true'
+}
+check.dependsOn 'step1265DynamicCharacterSelfTest'
+
+// Regression for the Character / DynamicCharacter widget-argument mappings.
+tasks.register('step1266DynamicCharacterWhatArgsSelfTest', JavaExec) {
+    group = 'verification'
+    description = 'Tests DynamicCharacter.what_args and related Ren\'Py character argument maps'
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.dokicraft.test.Step1266DynamicCharacterWhatArgsSelfTest'
+    systemProperty 'java.awt.headless', 'true'
+}
+check.dependsOn 'step1266DynamicCharacterWhatArgsSelfTest'
+
+// Fast Step12_75 regression suite: sprite alpha exits and the three-phase DDLC menu intro.
+tasks.register('step1275AlphaMenuSelfTest', JavaExec) {
+    group = 'verification'
+    description = 'Tests hide/dissolve alpha lifecycle and the 2-second DDLC menu choreography'
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.dokicraft.test.Step1275AlphaMenuSelfTest'
+    systemProperty 'java.awt.headless', 'true'
+}
+
+tasks.register('step1288SelfTest', JavaExec) {
+    group = 'verification'
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.dokicraft.test.Step1288SelfTest'
+    jvmArgs '-Djava.awt.headless=true'
+}
+
+tasks.register('step1289SelfTest', JavaExec) {
+    group = 'verification'
+    description = 'Step 12.89: credits, console, modal screens, player name, rigged menu, splash, eye roll'
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.dokicraft.test.Step1289SelfTest'
+    systemProperty 'java.awt.headless', 'true'
+}
+
+tasks.register('step1290SelfTest', JavaExec) {
+    group = 'verification'
+    description = 'Step 12.90: poem sheet, ch30_noskip, process_list, 11-choice menu, RigMouse, dialogs'
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.dokicraft.test.Step1290SelfTest'
+    systemProperty 'java.awt.headless', 'true'
+}
+
+tasks.register('step1291SelfTest', JavaExec) {
+    group = 'verification'
+    description = 'Step 12.91: Skip, Auto-Forward, credits lyrics'
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.dokicraft.test.Step1291SelfTest'
+    systemProperty 'java.awt.headless', 'true'
+}
+
+tasks.register('step1292SelfTest', JavaExec) {
+    group = 'verification'
+    description = 'Step 12.92: lyric font, auto-forward, {nw}, quick_menu, RigMouse, letterbox'
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.dokicraft.test.Step1292SelfTest'
+    systemProperty 'java.awt.headless', 'true'
+}
+
+tasks.register('step1293SelfTest', JavaExec) {
+    group = 'verification'
+    description = 'Step 12.93: face, Act 1 ending, Act 2 eye layers, show layer, gui.rpy syntax, Cyrillic text'
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.dokicraft.test.Step1293SelfTest'
+    systemProperty 'java.awt.headless', 'true'
+}
+
+tasks.register('step1294SelfTest', JavaExec) {
+    group = 'verification'
+    description = 'Step 12.94: bare colors, poem leak, front layer, moves, Act 1 save rejection'
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.dokicraft.test.Step1294SelfTest'
+    systemProperty 'java.awt.headless', 'true'
+}
+
+tasks.register('step1295SelfTest', JavaExec) {
+    group = 'verification'
+    description = 'V1.0.0: screens transforms, rising opacity, Just Monika, poem paper, RGBA colors, edited text'
+    dependsOn 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.dokicraft.test.Step1295SelfTest'
+    systemProperty 'java.awt.headless', 'true'
+}
