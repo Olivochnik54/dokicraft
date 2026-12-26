@@ -2,7 +2,7 @@
 
 DokiCraft is a fan-made Fabric mod for Minecraft 26.3 that lets you play Doki Doki Literature Club! right inside Minecraft. Under the hood, it runs on a custom Java Ren'Py-subset engine and OpenGL renderer built from scratch to read your local copy of the game.
 
-⚠️ Heads up — Work in Progress!
+> ⚠️ Heads up — Work in Progress!
 This project is not completely finished yet, so expect bugs! You can already play through the whole story from Act 1 all the way to the credits, but some visual effects, animations, or edge-case scripts might still glitch out or behave a little weird. If you run into anything broken, feel free to open an issue!
 
 What's Inside
