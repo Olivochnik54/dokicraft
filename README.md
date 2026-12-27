@@ -42,10 +42,9 @@ Your compiled `.jar` will show up in `fabric/build/libs/`.
 
 ## Known Issues
 
-- Static chibis: Chibi stickers in the poem mini-game and the end credits do not have their idle animations yet.
-- Act 1 finale & glitch visuals: In the Act 1 ending, some glitch screens / ghost character variants do not render properly.
-- Steam auto-detection: Automatic detection of the Steam DDLC folder may not work on all setups; you may need to select the game folder manually.
-- No mod or fan-translation support: Third-party DDLC mods and fan translations are not supported yet — the engine expects a vanilla DDLC installation.
+- **Act 1 ending & Act 2:** Some minor visual bugs and rough edges may still occur during the Act 1 ending and Act 2 sequences.
+- **Steam auto-detection:** Automatic detection of the Steam DDLC folder may not work on all setups; you may need to select the game folder manually.
+- **No mod or fan-translation support:** Third-party DDLC mods and fan translations are not supported yet—the engine expects a vanilla DDLC installation.
 
 ### Notes & Disclaimer
 
