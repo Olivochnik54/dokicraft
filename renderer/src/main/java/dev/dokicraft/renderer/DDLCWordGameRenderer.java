@@ -10,10 +10,7 @@ public final class DDLCWordGameRenderer {
     public void render(RenderBackend b, Stage st, DDLCWordGame game) {
         if (game.phase() == DDLCWordGame.Phase.COMPLETE) return;
         renderStickers(b, st, game);
-        if (game.phase() == DDLCWordGame.Phase.INTRO) {
-            renderIntro(b, st);
-            return;
-        }
+        if (game.phase() == DDLCWordGame.Phase.INTRO) return;
 
         Draw.text(b, st, game.progress() + "/" + game.totalWords(), 810, 80, 27,
                 0xFF17120F, true, false, false);
@@ -30,12 +27,6 @@ public final class DDLCWordGameRenderer {
     }
 
     public int choiceAt(Stage st, float sx, float sy, DDLCWordGame game) {
-        if (game.phase() == DDLCWordGame.Phase.INTRO) {
-            float x = (st.vw() - 300f) / 2f;
-            float y = 520f;
-            float vx = st.vx(sx), vy = st.vy(sy);
-            return vx >= x && vx <= x + 300 && vy >= y && vy <= y + 64 ? -2 : -1;
-        }
         if (game.phase() != DDLCWordGame.Phase.WORDS) return -1;
         float vx = st.vx(sx), vy = st.vy(sy);
         for (int i = 0; i < game.choices().size(); i++) {
@@ -48,46 +39,52 @@ public final class DDLCWordGameRenderer {
         return -1;
     }
 
-    private void renderIntro(RenderBackend b, Stage st) {
-        Draw.box(b, st, 220, 150, 840, 390, 0xF9FFF9EF, 0xFF9E8064, 3);
-        Draw.centered(b, st, "It's time to write a poem!", 640, 205, 34, 0xFF282018, true, false);
-        String[] lines = {
-                "Pick words you think your favorite club member will like.",
-                "Something good might happen with whoever likes your poem the most!"
-        };
-        Draw.centered(b, st, lines[0], 640, 300, 22, 0xFF40372E, false, false);
-        Draw.centered(b, st, lines[1], 640, 340, 22, 0xFF40372E, false, false);
-        Draw.box(b, st, 490, 520, 300, 64, 0xFFFFE6F1, 0xFFD98CAF, 2);
-        Draw.centered(b, st, "Continue", 640, 537, 27, 0xFF4A2742, true, false);
-    }
-
     private void renderStickers(RenderBackend b, Stage st, DDLCWordGame game) {
+        if (game.glitched()) {
+            Draw.rect(b, st, 0, 0, st.vw(), st.vh(), 0xFFFFFFFF);
+            String broken = "gui/poemgame/y_sticker_1_broken.png";
+            int[] size = b.imageSize(broken);
+            if (size == null || size[1] <= 0) return;
+            StickerMotion motion = game.sticker(DDLCWordGame.YURI);
+            float w = size[0] * 3f, h = size[1] * 3f;
+            draw(b, st, broken, 50f - w / 2f + motion.x(), 1.8f * (st.vh() - h) + motion.y(), w, h, motion.mirrored());
+            return;
+        }
         if (game.actThree()) {
-            drawSticker(b, st, "gui/poemgame/m_sticker_1.png", 155, 490);
+            sticker(b, st, "m", game.sticker(DDLCWordGame.MONIKA), 155, 490);
         } else if (!game.actTwo()) {
-            drawSticker(b, st, game.sayoriHappy() ? "gui/poemgame/s_sticker_2.png" : "gui/poemgame/s_sticker_1.png", 85, 490);
-            drawSticker(b, st, game.natsukiHappy() ? "gui/poemgame/n_sticker_2.png" : "gui/poemgame/n_sticker_1.png", 195, 490);
-            drawSticker(b, st, game.yuriHappy() ? "gui/poemgame/y_sticker_2.png" : "gui/poemgame/y_sticker_1.png", 305, 490);
+            sticker(b, st, "s", game.sticker(DDLCWordGame.SAYORI), 85, 490);
+            sticker(b, st, "n", game.sticker(DDLCWordGame.NATSUKI), 195, 490);
+            sticker(b, st, "y", game.sticker(DDLCWordGame.YURI), 305, 490);
         } else {
-            drawSticker(b, st, game.natsukiHappy() ? "gui/poemgame/n_sticker_2.png" : "gui/poemgame/n_sticker_1.png", 120, 490);
-            drawSticker(b, st, game.yuriHappy() ? "gui/poemgame/y_sticker_2.png" : "gui/poemgame/y_sticker_1.png", 245, 490);
-            if (game.monikaGlitchSticker()) {
+            sticker(b, st, "n", game.sticker(DDLCWordGame.NATSUKI), 120, 490);
+            StickerMotion yuri = game.sticker(DDLCWordGame.YURI);
+            if (game.rareSticker()) image(b, st, "gui/poemgame/y_sticker_2g.png", yuri, 245, 490);
+            else sticker(b, st, game.cutYuri() ? "y_sticker_cut" : "y", yuri, 245, 490);
+            StickerMotion monika = game.sticker(DDLCWordGame.MONIKA);
+            if (monika.hopping()) image(b, st, "gui/poemgame/m_sticker_2.png", monika, 110, 735);
+            else if (game.monikaGlitchSticker()) {
                 String glitch = "gui/poemgame/m_sticker_2g.png";
                 if (b.imageSize(glitch) == null) glitch = "gui/poemgame/m_sticker_2.png";
-                drawSticker(b, st, glitch, 110, game.monikaStickerY(), 140f);
+                image(b, st, glitch, monika, 110, game.monikaStickerY());
             }
         }
     }
 
-    private void drawSticker(RenderBackend b, Stage st, String path, float x, float y) {
-        drawSticker(b, st, path, x, y, 140f);
+    private void sticker(RenderBackend b, Stage st, String who, StickerMotion motion, float x, float y) {
+        String base = who.endsWith("_cut") ? who : who + "_sticker";
+        image(b, st, "gui/poemgame/" + base + (motion.hopping() ? "_2.png" : "_1.png"), motion, x, y);
     }
 
-    private void drawSticker(RenderBackend b, Stage st, String path, float x, float y, float targetHeight) {
+    private void image(RenderBackend b, Stage st, String path, StickerMotion motion, float x, float y) {
         int[] size = b.imageSize(path);
         if (size == null || size[0] <= 0 || size[1] <= 0) return;
-        float scale = targetHeight / size[1];
-        float w = size[0] * scale, h = targetHeight;
-        b.image(path, st.x(x), st.y(y), w * st.scale(), h * st.scale(), 1f);
+        float height = 140f, width = size[0] * height / size[1];
+        draw(b, st, path, x + motion.x(), y + motion.y(), width, height, motion.mirrored());
+    }
+
+    private void draw(RenderBackend b, Stage st, String path, float x, float y, float w, float h, boolean mirrored) {
+        if (mirrored) b.imageMirrored(path, st.x(x), st.y(y), w * st.scale(), h * st.scale(), 1f);
+        else b.image(path, st.x(x), st.y(y), w * st.scale(), h * st.scale(), 1f);
     }
 }

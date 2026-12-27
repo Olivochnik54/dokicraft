@@ -6,6 +6,9 @@ import java.util.zip.Deflater;
 
 public final class PngWriter {
     public static byte[] encode(int w, int h, int[] argb) {
+        return encode(w, h, argb, 6);
+    }
+    public static byte[] encode(int w, int h, int[] argb, int level) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         out.writeBytes(new byte[]{(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10});
         byte[] ihdr = new byte[13];
@@ -20,7 +23,7 @@ public final class PngWriter {
                 raw[k++] = (byte) (c >> 16); raw[k++] = (byte) (c >> 8); raw[k++] = (byte) c; raw[k++] = (byte) (c >>> 24);
             }
         }
-        Deflater d = new Deflater(6);
+        Deflater d = new Deflater(level);
         d.setInput(raw); d.finish();
         ByteArrayOutputStream z = new ByteArrayOutputStream();
         byte[] buf = new byte[16384];

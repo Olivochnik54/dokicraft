@@ -16,6 +16,25 @@ import java.util.Set;
 public final class DDLCCharacterRenderer {
     private final Map<String, Float> focusByCharacter = new HashMap<>();
     static final int OVERLAY_ZORDER = 4;
+    private static final class CreditsSticker {
+        private final StickerMotion motion = new StickerMotion(new java.util.Random());
+        private double start = Double.NaN;
+        private double last;
+    }
+    private final Map<String, CreditsSticker> creditsStickers = new java.util.HashMap<>();
+
+    private StickerMotion creditsSticker(Sprite sprite, double clock) {
+        CreditsSticker state = creditsStickers.get(sprite.tag);
+        if (state == null || state.start != sprite.atlStart) {
+            state = new CreditsSticker();
+            state.start = sprite.atlStart;
+            state.last = clock;
+            creditsStickers.put(sprite.tag, state);
+        }
+        state.motion.update(Math.max(0.0, clock - state.last));
+        state.last = clock;
+        return state.motion;
+    }
     private static final double FOCUS_ZOOM = 0.7875;
     private List<Sprite> deferredUiSprites = List.of();
     private Map<String, Float> deferredFocus = Map.of();
@@ -118,6 +137,7 @@ public final class DDLCCharacterRenderer {
     void drawFront(RenderBackend b, Stage st, Sprite s, double clock) { draw(b, st, s, clock, 0f, 1); }
 
     private void draw(RenderBackend b, Stage st, Sprite s, double clock, float focus, int actorCount) {
+        if (EndGlitch.draw(b, st, s, clock)) return;
         if (s.emitter != null) { drawEmitter(b, st, s, clock); return; }
         if (s.source.isText()) { drawText(b, st, s, clock); return; }
         boolean credits = s.tag.startsWith("credits_") || s.atNames.stream().anyMatch(n -> n.startsWith("credits_"));
@@ -203,6 +223,20 @@ public final class DDLCCharacterRenderer {
         float alpha = s.alpha(clock) * p.alpha() * motionAlpha;
         if (alpha <= 0f) return;
         float x = p.x() + s.dx(clock) * st.vw();
+        if (path != null && (s.tag.equals("veins") || s.tag.equals("vignette"))) {
+            float fade = s.tag.equals("veins") ? (float) Math.max(0.0, Math.min(1.0, (clock - s.atlStart) / 1.5)) : 1f;
+            b.imageTransformed(path, st.x(0f), st.y(0f), st.vw() * st.scale(), st.vh() * st.scale(),
+                    alpha * fade, 0f, 1, 1, p.additive());
+            return;
+        }
+        if (credits && path != null && s.tag.endsWith("_sticker")) {
+            StickerMotion motion = creditsSticker(s, clock);
+            float sx = st.x(x + motion.x()), sy = st.y(p.y() + motion.y());
+            float sw = p.w() * st.scale(), sh = p.h() * st.scale();
+            if (motion.mirrored()) b.imageMirrored(path, sx, sy, sw, sh, alpha);
+            else b.image(path, sx, sy, sw, sh, alpha);
+            return;
+        }
         if (isFaceOverlay(s.tag))
             p = new Transform.Placement(640f + (p.x() - 640f) * 0.9375f, 735f + (p.y() - 741.6f) * 0.9375f,
                     p.w() * 0.9375f, p.h() * 0.9375f, p.alpha(), p.rotation(), p.xTiles(), p.yTiles(), p.additive());

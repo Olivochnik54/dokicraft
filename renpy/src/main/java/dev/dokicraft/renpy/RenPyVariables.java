@@ -697,11 +697,22 @@ public final class RenPyVariables {
             raw = new ArrayList<>();
             vars.put("_history_list", raw);
         }
-        HistoryEntry entry = new HistoryEntry(kind, who, what, whoColor);
+        HistoryEntry entry = new HistoryEntry(kind, who,
+                what instanceof String line ? plainHistoryText(line) : what, whoColor);
         ((List<Object>) raw).add(entry);
         syncHistoryNamespace();
         return entry;
     }
+    private static final java.util.regex.Pattern OFFSCREEN_TAIL =
+            java.util.regex.Pattern.compile("\\{space=\\d{4,}\\}(?:\\{[^{}]*\\}|[\"\\s])*$");
+    private static final java.util.regex.Pattern TEXT_TAG =
+            java.util.regex.Pattern.compile("\\{\\{|\\{[^{}]*\\}");
+
+    public static String plainHistoryText(String text) {
+        String visible = OFFSCREEN_TAIL.matcher(text).replaceFirst("");
+        return TEXT_TAG.matcher(visible).replaceAll(match -> match.group().equals("{{") ? "{" : "");
+    }
+
     public Map<String, Object> snapshotPersistent() {
         Map<String, Object> out = new LinkedHashMap<>();
         persistent.map.forEach((k, v) -> { if (isSerializable(v)) out.put(k, deepCopy(v)); });

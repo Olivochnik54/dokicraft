@@ -78,6 +78,37 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
     }
 
     private final java.util.List<Identifier> retiredTextures = new java.util.ArrayList<>();
+    private record DynamicTextureEntry(Identifier id, long version) {}
+    private final java.util.Map<String, DynamicTextureEntry> dynamicTextures = new java.util.HashMap<>();
+
+    @Override public boolean dynamicImage(String key, long version, java.util.function.Supplier<byte[]> png,
+                                          float x, float y, float width, float height) {
+        DynamicTextureEntry entry = dynamicTextures.get(key);
+        if (entry == null || entry.version() != version) {
+            try {
+                NativeImage nativeImage = NativeImage.read(new ByteArrayInputStream(png.get()));
+                Identifier id = Identifier.fromNamespaceAndPath("dokicraft", "font/dynamic_" + (textTextureCounter++));
+                SmoothDynamicTexture texture = new SmoothDynamicTexture(() -> "dokicraft dynamic image", nativeImage);
+                Minecraft.getInstance().getTextureManager().register(id, texture);
+                if (entry != null) retiredTextures.add(entry.id());
+                entry = new DynamicTextureEntry(id, version);
+                dynamicTextures.put(key, entry);
+            } catch (java.io.IOException e) {
+                return false;
+            }
+        }
+        AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(entry.id());
+        if (texture == null || texture.getTextureView() == null || texture.getSampler() == null) return false;
+        g.pose().pushMatrix();
+        try {
+            g.pose().translate(x, y);
+            g.pose().scale(width / 320f, height / 180f);
+            g.blit(texture.getTextureView(), texture.getSampler(), 0, 0, 320, 180, 0f, 1f, 0f, 1f);
+        } finally {
+            g.pose().popMatrix();
+        }
+        return true;
+    }
 
     private void releaseRetiredTextures() {
         if (retiredTextures.isEmpty()) return;
@@ -118,6 +149,23 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
     @Override public boolean image(String key, float x, float y, float width, float height, float alpha) {
         if (alpha <= 0f) return true;
         return drawEntry(tex.get(key), x, y, width, height, Math.min(1f, alpha));
+    }
+
+    @Override public boolean imageMirrored(String key, float x, float y, float width, float height, float alpha) {
+        if (alpha <= 0f) return true;
+        TextureCache.Entry entry = tex.get(key);
+        if (entry == null || width <= 0f || height <= 0f) return false;
+        AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(entry.id());
+        if (texture == null || texture.getTextureView() == null || texture.getSampler() == null) return false;
+        g.pose().pushMatrix();
+        try {
+            g.pose().translate(x, y);
+            g.pose().scale(width / Math.max(1f, entry.w()), height / Math.max(1f, entry.h()));
+            g.blit(texture.getTextureView(), texture.getSampler(), 0, 0, entry.w(), entry.h(), 1f, 0f, 0f, 1f);
+        } finally {
+            g.pose().popMatrix();
+        }
+        return true;
     }
 
     @Override public boolean imageTransformed(String key, float x, float y, float width, float height,
@@ -661,6 +709,8 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
     @Override public void close() {
         for (TextEntry e : textCache.values()) Minecraft.getInstance().getTextureManager().release(e.id());
         textCache.clear();
+        for (DynamicTextureEntry e : dynamicTextures.values()) Minecraft.getInstance().getTextureManager().release(e.id());
+        dynamicTextures.clear();
         for (UploadedGlyphAtlas atlas : glyphAtlases.values()) atlas.close();
         glyphAtlases.clear();
         releaseRetiredTextures();

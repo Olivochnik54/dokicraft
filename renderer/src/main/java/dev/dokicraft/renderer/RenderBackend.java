@@ -13,6 +13,13 @@ public interface RenderBackend {
         return image(key, x, y, w, h, alpha);
     }
     int[] imageSize(String key);
+    default boolean dynamicImage(String id, long version, java.util.function.Supplier<byte[]> png,
+                                 float x, float y, float w, float h) {
+        return false;
+    }
+    default boolean imageMirrored(String key, float x, float y, float w, float h, float alpha) {
+        return image(key, x, y, w, h, alpha);
+    }
     default boolean imageComposite(List<ImageSource.Layer> layers, int canvasWidth, int canvasHeight,
                                    float x, float y, float width, float height, float alpha) {
         return false;

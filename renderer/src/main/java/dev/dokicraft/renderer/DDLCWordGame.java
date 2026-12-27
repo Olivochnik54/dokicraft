@@ -40,6 +40,65 @@ public final class DDLCWordGame {
     private boolean yuriHappy;
     private Word lastSelected;
 
+    private final Random motionRandom = new Random();
+    private final StickerMotion[] stickers = {new StickerMotion(motionRandom), new StickerMotion(motionRandom),
+            new StickerMotion(motionRandom), new StickerMotion(motionRandom)};
+    public static final int SAYORI = 0, NATSUKI = 1, YURI = 2, MONIKA = 3;
+    private boolean secondAct;
+    private boolean cutYuri;
+    private boolean glitchWords;
+    private boolean glitched;
+    private boolean rareSeen;
+    private boolean rarePending;
+    private boolean rareShowing;
+    private boolean baaPlayed;
+
+    public void configureStickers(boolean playthroughTwo, long chapter, boolean rareAlreadySeen) {
+        secondAct = actTwo && playthroughTwo;
+        cutYuri = secondAct && chapter == 2L;
+        glitchWords = secondAct && chapter >= 1L;
+        rareSeen = rareAlreadySeen;
+    }
+
+    public StickerMotion sticker(int who) { return stickers[who]; }
+    public boolean cutYuri() { return cutYuri; }
+    public boolean glitched() { return glitched; }
+    public boolean rareSticker() { return rareShowing && stickers[YURI].hopping(); }
+    public boolean consumeRareSticker() {
+        boolean pending = rarePending;
+        rarePending = false;
+        return pending;
+    }
+    public boolean takeBaa() {
+        if (baaPlayed || motionRandom.nextInt(11) != 0) return false;
+        baaPlayed = true;
+        return true;
+    }
+
+    private void react(Word selected) {
+        if (glitched || actThree) return;
+        if (selected.glitch()) {
+            glitched = true;
+            return;
+        }
+        if (!actTwo) {
+            if (selected.sayori() >= 3.0) stickers[SAYORI].hop();
+            if (selected.natsuki() >= 3.0) stickers[NATSUKI].hop();
+            if (selected.yuri() >= 3.0) stickers[YURI].hop();
+        } else if (cutYuri && motionRandom.nextInt(11) == 0) {
+            stickers[MONIKA].hop();
+        } else if (selected.natsuki() > selected.yuri()) {
+            stickers[NATSUKI].hop();
+        } else {
+            rareShowing = secondAct && !rareSeen && motionRandom.nextInt(101) == 0;
+            if (rareShowing) {
+                rareSeen = true;
+                rarePending = true;
+            }
+            stickers[YURI].hop();
+        }
+    }
+
     public DDLCWordGame(List<Word> wordSource, Random random) {
         this(wordSource, random, true, false);
     }
@@ -146,6 +205,7 @@ public final class DDLCWordGame {
         if (index < 0 || index >= choices.size()) return null;
         Word selected = choices.get(index);
         lastSelected = selected;
+        react(selected);
         sayoriPoints += selected.sayori();
         natsukiPoints += selected.natsuki();
         yuriPoints += selected.yuri();
@@ -164,6 +224,7 @@ public final class DDLCWordGame {
     }
 
     public void update(double dt) {
+        for (StickerMotion motion : stickers) motion.update(Math.max(0.0, dt));
         if (monikaStickerElapsed >= 0.0) {
             monikaStickerElapsed += Math.max(0.0, dt);
             if (monikaStickerElapsed >= 0.5) monikaStickerElapsed = -1.0;
@@ -194,7 +255,14 @@ public final class DDLCWordGame {
             }
         } else {
             Collections.shuffle(remaining, random);
-            for (int i = 0; i < CHOICES_PER_TURN; i++) choices.add(remaining.remove(remaining.size() - 1));
+            for (int i = 0; i < CHOICES_PER_TURN; i++) {
+                if (glitchWords && !glitched && progress < WORDS_PER_POEM && motionRandom.nextInt(401) == 0) {
+                    StringBuilder noise = new StringBuilder();
+                    for (int c = 0; c < 80; c++)
+                        noise.appendCodePoint(GLITCH_SYMBOLS.codePointAt(motionRandom.nextInt(GLITCH_SYMBOLS.length())));
+                    choices.add(new Word(noise.toString(), 0, 0, 0, true));
+                } else choices.add(remaining.remove(remaining.size() - 1));
+            }
         }
         selectedIndex = 0;
     }

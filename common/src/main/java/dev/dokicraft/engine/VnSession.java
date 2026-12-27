@@ -135,6 +135,8 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
 
         audio = new AudioMixer(audioBackend, settings, resources, log);
         sceneMgr = new DDLCSceneManager(resources, audio, log, vars);
+        sceneMgr.setKeepOnHide(tag -> interp != null && interp.runningInLabelPrefix("ch5_main")
+                && Set.of("exception_bg", "fake_exception", "fake_exception2").contains(tag));
         sceneMgr.setDerivedResources(thumbnailResources);
         renpyContext = new RenPyContext(
                 () -> {
@@ -2040,6 +2042,13 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     }
 
     private void restartFromScript(RenPyRestartSignal restart) {
+        if (numberValue(vars.persistent.map.get("playthrough"), 0L) >= 4L
+                && vars.persistent.map.get("autoload") instanceof String route
+                && (route.startsWith("ch30_") || route.startsWith("yuri_kill"))) {
+            vars.persistent.map.put("autoload", null);
+            log.accept("[restart] cleared Act 3 autoload route '" + route + "' before Act 4");
+        }
+        introReplayLabel = null;
         persist();
         audio.stopAll();
         dialogue.clear();
@@ -2383,6 +2392,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                 Stage master = sceneMgr.layerStage("master", stage);
                 float rotation = sceneMgr.layerRotation("master");
                 if (rotation != 0f) b.pushRotation(rotation, master.x(master.vw() / 2f), master.y(master.vh() / 2f));
+                bgRenderer.setResources(resources);
                 bgRenderer.render(b, master, sceneMgr.scene);
                 charRenderer.renderBeforeUi(b, master, sceneMgr.scene, currentSpeakerImageTag(), dt);
                 bgRenderer.renderCovers(b, master, sceneMgr.scene);
@@ -2395,7 +2405,11 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                     bgRenderer.renderNoiseOverlays(b, stage, sceneMgr.scene);
                     boolean choosing = current instanceof Interaction.Menu;
                     if (choosing) charRenderer.renderAboveUi(b, stage, sceneMgr.scene);
-                    if (poemGame != null) poemRenderer.render(b, stage, poemGame);
+                    if (poemGame != null) {
+                        poemRenderer.render(b, stage, poemGame);
+                        if (poemGame.phase() == DDLCWordGame.Phase.INTRO)
+                            renderModal(b, stage, POEM_INTRO_MESSAGE, List.of("OK"), 0);
+                    }
                     else if ((choosing || sceneMgr.windowVisible()) && !interfaceHidden)
                         dialogue.render(b, sceneMgr.layerStage("screens", stage), resources);
                     if (!choosing) charRenderer.renderAboveUi(b, stage, sceneMgr.scene);
@@ -2478,7 +2492,17 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         }
     }
 
+    private static final String NO_SAVE_MESSAGE =
+            "There's no point in saving anymore.\nDon't worry, I'm not going anywhere.";
+
+    @Override public boolean interceptSave() {
+        if (!isActThree()) return false;
+        openDialog(NO_SAVE_MESSAGE, () -> { });
+        return true;
+    }
+
     private void openQuickMenuScreen(DDLCMenu.Screen screen) {
+        if (screen == DDLCMenu.Screen.SAVE && interceptSave()) return;
         if (mode == Mode.GAME) {
             skipping = false;
             mode = Mode.GAME_MENU;
@@ -2699,6 +2723,10 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         if (yes && action != null) action.run();
     }
 
+    private static final String POEM_INTRO_MESSAGE =
+            "It's time to write a poem!\n\nPick words you think your favorite club member\n"
+            + "will like. Something good might happen with\nwhoever likes your poem the most!";
+
     private void renderModal(RenderBackend b, Stage st, String message, List<String> labels, int focus) {
         modalLayout = ModalDialog.layout(b, st, message, labels);
         int hovered = -1;
@@ -2883,6 +2911,8 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             boolean actTwo = playthrough == 1L || playthrough == 2L;
             boolean actThree = playthrough == 3L;
             poemGame = new DDLCWordGame(words, new Random(), firstPoem, actTwo, actThree);
+            poemGame.configureStickers(playthrough == 2L, chapter,
+                    Py.truthy(vars.persistent.map.get("seen_sticker")));
             if (actThree && vars.vars.get("m_name") instanceof String localizedName) poemGame.setMonikaName(localizedName);
             poemPage = null;
             dialogue.clear();
@@ -2931,9 +2961,21 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
 
     private void selectPoemWord(int index) {
         if (poemGame == null) return;
+        boolean wasGlitched = poemGame.glitched();
         DDLCWordGame.Word selected = poemGame.choose(index);
         if (selected == null) return;
-        if (resources.exists("gui/sfx/select.ogg")) audio.play("menu-ui", "gui/sfx/select.ogg", 0, false, false);
+        if (poemGame.consumeRareSticker()) {
+            vars.persistent.map.put("seen_sticker", Boolean.TRUE);
+            persist();
+        }
+        String effect = "gui/sfx/select.ogg";
+        if (!wasGlitched && poemGame.glitched()) {
+            if (resources.exists("bgm/4g.ogg")) audio.play("music", "bgm/4g.ogg", 0.0, 0.0, true, false, false, 1.0, 0.0, 1.0);
+            effect = null;
+        } else if (wasGlitched) {
+            effect = poemGame.takeBaa() ? "gui/sfx/baa.ogg" : "gui/sfx/select_glitch.ogg";
+        }
+        if (effect != null && resources.exists(effect)) audio.play("menu-ui", effect, 0, false, false);
         if (poemGame.isComplete()) completePoemGame();
     }
 
@@ -3062,10 +3104,12 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     }
 
     private void update(double dt) {
+        enforceFinaleLock();
         if (!isSkippingAllowed() && skipping) { skipping = false; skipAccum = 0.0; }
         if (actThreeSkipLocked()) { skipping = false; skipAccum = 0.0; vars.config.map.put("allow_skipping", Boolean.FALSE); vars.config.map.put("skipping", Boolean.FALSE); }
         sceneMgr.scene.tick(dt);
-        if (startupLabelsActive && updateStartupStallGuard(dt)) return;
+        sceneMgr.tickBuiltinImages();
+        if (startupLabelsActive && !startupOverride && updateStartupStallGuard(dt)) return;
         if (creditsLocked()) { skipping = false; skipAccum = 0.0; autoMode = false; }
         if (poemGame != null) { poemGame.update(dt); return; }
         dialogue.update(dt);
@@ -3119,8 +3163,9 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     }
 
     private void logCosmosFlash() {
-        boolean shown = sceneMgr.scene.find("monika_bg_highlight") != null;
-        boolean bright = shown && dev.dokicraft.renpy.AtlFunctions.monikaAlpha(sceneMgr.scene.clock) > 0.5;
+        var highlight = sceneMgr.scene.find("monika_bg_highlight");
+        boolean bright = highlight != null
+                && dev.dokicraft.renpy.AtlFunctions.monikaAlpha(sceneMgr.scene.clock - highlight.atlStart) > 0.5;
         if (bright && !cosmosBright) log.accept("[act3] cosmos flash peak (monika_bg_highlight is on the scene)");
         cosmosBright = bright;
     }
@@ -3183,6 +3228,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     }
 
     public void setSkipping(boolean s) {
+        if (s && finaleLocked()) s = false;
         if (!s) {
             skipping = false;
             skipAccum = 0.0;
@@ -3245,7 +3291,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         } else if (mode == Mode.GAME && poemPage != null) {
         } else if (mode == Mode.GAME && poemGame != null) {
             int selected = poemRenderer.choiceAt(stage, x, y, poemGame);
-            if (selected == -2) return;
             if (selected >= 0) { while (poemGame.selectedIndex() < selected) poemGame.moveSelection(1); while (poemGame.selectedIndex() > selected) poemGame.moveSelection(-1); }
         } else if (mode == Mode.GAME) dialogue.hover(sceneMgr.layerStage("screens", stage), x, y);
         else menu.mouseMoved(stage, x, y);
@@ -3327,9 +3372,12 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                     return;
                 }
                 if (poemGame != null) {
+                    if (poemGame.phase() == DDLCWordGame.Phase.INTRO) {
+                        if (modalButtonAt(stage, x, y) == 0) poemGame.begin();
+                        return;
+                    }
                     int selected = poemRenderer.choiceAt(stage, x, y, poemGame);
-                    if (selected == -2) poemGame.begin();
-                    else if (selected >= 0) selectPoemWord(selected);
+                    if (selected >= 0) selectPoemWord(selected);
                     return;
                 }
                 if (current instanceof Interaction.Menu) {
@@ -3430,7 +3478,30 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         } else if (current instanceof Interaction.CallScreen) completeCallScreen(null);
     }
 
+    private boolean finaleLocked() {
+        return vars.persistent.map.get("autoload") instanceof String route && route.startsWith("ch30_end");
+    }
+
+    private boolean finaleSkipHeld;
+
+    private void enforceFinaleLock() {
+        if (finaleLocked()) {
+            finaleSkipHeld = true;
+            skipping = false;
+            skipAccum = 0.0;
+            skipProbeActive = false;
+            vars.vars.put("_skipping", Boolean.FALSE);
+        } else if (finaleSkipHeld) {
+            finaleSkipHeld = false;
+            vars.vars.put("_skipping", Boolean.TRUE);
+        }
+    }
+
     private void clickAdvance() {
+        if (finaleLocked()) {
+            if (current instanceof Interaction.Say say && say.text().contains("{nw")) return;
+            if (current instanceof Interaction.Pause pause && pause.seconds() > 0) return;
+        }
         if (poemPage != null) { dismissPoemPage(); return; }
         if (current instanceof Interaction.CallScreen callScreen) {
             if (callScreen.screenName().toLowerCase(Locale.ROOT).startsWith("poem_special"))
@@ -3531,6 +3602,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     }
 
     @Override public void save(int slot) {
+        if (interceptSave()) return;
         if (poemGame != null) { menu.setStatus("Saving is unavailable during the poem minigame"); return; }
         if (current == null || interp == null) { menu.setStatus("Nothing to save"); return; }
         try {

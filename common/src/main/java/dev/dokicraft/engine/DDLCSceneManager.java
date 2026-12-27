@@ -621,9 +621,11 @@ public final class DDLCSceneManager implements ScriptHost {
         if (hasAt) t = buildDisplayableTransform(r == null ? null : r.raw, at);
         else if (old != null) t = old.transform;
         else t = buildDisplayableTransform(r == null ? null : r.raw, null);
+        src = builtinImageSource(key(name), src);
         Transform intrinsic = builtinImageTransform(key(name));
         if (intrinsic != null) {
-            t = hasAt ? intrinsic.merged(t) : intrinsic;
+            t = hasAt ? intrinsic.merged(t)
+                    : old != null && key(name).startsWith("monika g") ? old.transform.merged(intrinsic) : intrinsic;
             if (key(name).startsWith("glitch_color")) src = glitchColorFrames(src);
         }
         int[] cluster = rectCluster(key(name));
@@ -649,7 +651,7 @@ public final class DDLCSceneManager implements ScriptHost {
         boolean bg = !isScreenOverlay(tag, src) && cluster == null && !tag.startsWith("credits_") && !tag.startsWith("mcredits_") && !isBloodParticles(tag) && ((src.solid() && !tag.equals("console_bg") && !hasExplicitSize(t)) || tag.equals("bg") || (old != null && old.background)
                 || (!earlyEnding && (isCgLayerName(tag) || isCgPath(src.path())
                 || monikaRoomLayer || isEndImage(tag, src.path())))
-                || src.animatedFrames() || tag.equalsIgnoreCase("noise"));
+                || src.animatedFrames() || tag.equalsIgnoreCase("noise") || tag.startsWith("splash_glitch"));
         if (!hasAt && old == null && r != null && r.raw instanceof ImageValue.Cues timelineImage
                 && !timelineImage.placement().isEmpty() && variables != null) {
             for (Map.Entry<String, dev.dokicraft.renpy.Expr> entry : timelineImage.placement().entrySet()) {
@@ -665,11 +667,16 @@ public final class DDLCSceneManager implements ScriptHost {
         }
         if (isCharacterDisplayable(tag, src.path()) && !isScreenOverlay(tag, src)) sp.zorder = zorder == null ? 1 : zorder;
         else if (zorder != null) sp.zorder = zorder;
+        if (key(name).equals("monika g1") || key(name).equals("monika g2"))
+            sp.zorder = Math.max(sp.zorder, GLITCH_ZORDER);
         decorateDynamic(sp, r == null ? null : r.raw);
         applyLayer(sp, old);
         if (isCharacterDisplayable(tag, src.path()) && !isScreenOverlay(tag, src)) applyMotion(sp, old, at);
         scene.show(sp);
+        if (key(name).equals("mcredits_1a")) scene.hide("end_glitch1");
     }
+
+    private static final int GLITCH_ZORDER = 4;
 
     @Override public void showExpression(Object value, String asTag, List<String> at, Integer zorder) {
         if (value == null) { warn("show expression evaluated to None"); return; }
@@ -724,7 +731,7 @@ public final class DDLCSceneManager implements ScriptHost {
         scene.show(sprite);
     }
 
-    @Override public void hide(String tag) { scene.hide(tag); }
+    @Override public void hide(String tag) { if (!keepOnHide.test(tag)) scene.hide(tag); }
     @Override public void window(boolean visible) {
         windowVisible = visible;
         if (variables != null) variables.vars.put("_window", visible);
@@ -1217,9 +1224,59 @@ public final class DDLCSceneManager implements ScriptHost {
                 yield atl("ytile 3\nzoom 2.5\nparallel:\n    yoffset 720\n    linear 0.5 yoffset 0\n    repeat\n"
                         + shake + "parallel:\n" + fade);
             }
+            case "splash_glitch" -> atl(topLeft + "xpos 0 ypos 0\nalpha 0.0\n0.5\nlinear 0.5 alpha 1.0\n2.5\nlinear 0.5 alpha 0.0\n"
+                    + "alpha 0.0\nparallel:\n    xoffset 0 yoffset 0\n    linear 0.25 xoffset -100 yoffset -100\n    repeat\n"
+                    + "parallel:\n    linear 0.5 alpha 1.0\nparallel:\n    ypos 0\n    1.0\n    easeout 1.0 ypos -500\n");
+            case "splash_glitch2" -> atl(topLeft + "xpos 0 ypos 0\nblock:\n    xoffset 0 yoffset 0\n"
+                    + "    linear 0.05 xoffset -100 yoffset -100\n    repeat\n");
+            case "splash_glitch_m" -> atl(topLeft + "zoom 0.5\nxpos 0.5 ypos 0.5\n0.1\nparallel:\n    xpos 0.3 ypos 1.2\n"
+                    + "    linear 0.08 ypos 0.1\n    repeat\nparallel:\n    0.5\n    alpha 0.0\n");
+            case "splash_glitch_n" -> atl(topLeft + "zoom 0.5\n0.2\nxpos 0.8 ypos 0.8\n0.05\nxpos 0.2 ypos 0.7\n0.05\n"
+                    + "xpos 0.4 ypos 0.2\n0.05\nxpos 0.7 ypos 1.2\n0.05\nxpos 0.1 ypos 1.0\n0.05\nxpos 0.2 ypos 0.6\n0.05\n"
+                    + "xpos 0.9 ypos 0.4\n0.05\nalpha 0.0\n");
+            case "splash_glitch_y" -> atl(topLeft + "zoom 0.5\nypos 1.3\nblock:\n    xpos 0.85\n    0.02\n    xpos 0.81\n"
+                    + "    0.02\n    repeat\n");
+            case "monika g1" -> atl("xoffset 35 yoffset 55\nparallel:\n    block:\n        xzoom 1.0 yzoom 1.0\n"
+                    + "        linear 0.10 xzoom 1.03 yzoom 1.03\n        repeat 12\n    xzoom 1.0 yzoom 1.0\n"
+                    + "parallel:\n    block:\n        xoffset 35\n        0.20\n        xoffset 0\n        0.05\n        xoffset -10\n"
+                    + "        0.05\n        xoffset 0\n        0.05\n        xoffset -80\n        0.05\n        repeat 3\n"
+                    + "    0.05\n    xoffset 0 yoffset 0\n");
             default -> null;
         };
     }
+
+    private ImageSource builtinImageSource(String name, ImageSource fallback) {
+        String path = switch (name) {
+            case "splash_glitch2" -> firstExistingPath("gui/menu_bg.png");
+            case "splash_glitch_m" -> firstExistingPath("gui/menu_art_m.png");
+            case "splash_glitch_n" -> firstExistingPath("gui/menu_art_n.png");
+            case "splash_glitch_y" -> firstExistingPath("gui/menu_art_y.png");
+            case "bg club_day2" -> variables != null && variables.random().nextInt(6) == 0
+                    ? firstExistingPath("images/bg/club-skill.png") : null;
+            default -> null;
+        };
+        return path == null ? fallback : ImageSource.file(path);
+    }
+
+    public void tickBuiltinImages() {
+        for (Sprite sprite : new ArrayList<>(scene.sprites())) {
+            double age = scene.clock - sprite.atlStart;
+            String name = sprite.name == null ? "" : String.join(" ", sprite.name).toLowerCase(Locale.ROOT);
+            if (sprite.tag.equals("splash_glitch") && age >= 4.0) {
+                String next = firstExistingPath("gui/menu_bg.png");
+                if (next != null && !next.equals(sprite.source.path())) sprite.source = ImageSource.file(next);
+            } else if (name.equals("monika g2")) {
+                int frame = 2 + new java.util.SplittableRandom((long) (scene.clock / 0.12)).nextInt(3);
+                String next = firstExistingPath("images/monika/g" + frame + ".png");
+                if (next != null && !next.equals(sprite.source.path())) sprite.source = ImageSource.file(next);
+            } else if (name.equals("monika g1") && age >= 1.25 && resolve(List.of("monika", "3"), null) != null) {
+                show(List.of("monika", "3"), sprite.tag, null, null);
+            }
+        }
+    }
+
+    private java.util.function.Predicate<String> keepOnHide = tag -> false;
+    public void setKeepOnHide(java.util.function.Predicate<String> filter) { keepOnHide = filter; }
 
     private static final String RECT_FADE = "alpha 0.0\n8.0\neaseout 12 alpha 1.0\n";
 

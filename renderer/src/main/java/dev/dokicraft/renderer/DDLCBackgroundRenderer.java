@@ -16,7 +16,9 @@ public final class DDLCBackgroundRenderer {
         for (Sprite s : scene.sprites()) if (s.background && !s.front && !isCover(s) && !isNoise(s)) list.add(s);
         list.sort(SceneState.DRAW_ORDER);
         liftHighlight(list);
-        for (Sprite s : list) draw(b, st, s, scene.clock);
+        for (Sprite s : list) {
+            draw(b, st, s, scene.clock);
+        }
     }
 
     private static boolean isCover(Sprite s) { return s.background && !s.front && s.zorder >= 4 && s.source.solid(); }
@@ -71,6 +73,9 @@ public final class DDLCBackgroundRenderer {
 
     private void draw(RenderBackend b, Stage st, Sprite s, double clock) { draw(b, st, s, clock, 1f); }
 
+    private final NebulaWindow nebula = new NebulaWindow();
+    public void setResources(dev.dokicraft.resources.ResourceProvider resources) { nebula.setResources(resources); }
+
     private void drawCues(RenderBackend b, Stage st, Sprite s, double clock, float extraAlpha) {
         ImageSource.CueState state = s.source.cueAt(clock - s.cueStart);
         if (state.previous() != null) draw(b, st, cueView(s, state.previous()), clock, extraAlpha);
@@ -85,6 +90,8 @@ public final class DDLCBackgroundRenderer {
     }
 
     private void draw(RenderBackend b, Stage st, Sprite s, double clock, float extraAlpha) {
+        if (EndGlitch.draw(b, st, s, clock)) return;
+        if (nebula.draw(b, st, s, clock)) return;
         if (s.source.hasCues()) { drawCues(b, st, s, clock, extraAlpha); return; }
         Transform effective = s.transform.at(clock - s.atlStart);
         Transform.Placement screenPlacement = effective.place(st.vw(), st.vh(), st.vw(), st.vh(), false);
@@ -92,7 +99,7 @@ public final class DDLCBackgroundRenderer {
         if (a <= 0f) return;
         float opacity = a * s.source.opacity() * screenPlacement.alpha() * extraAlpha;
         String file = s.source.path();
-        if (isHighlight(s, file)) opacity *= (float) dev.dokicraft.renpy.AtlFunctions.monikaAlpha(clock);
+        if (isHighlight(s, file)) opacity *= (float) dev.dokicraft.renpy.AtlFunctions.monikaAlpha(clock - s.atlStart);
         if (opacity <= 0f) return;
         if ("console_bg".equalsIgnoreCase(s.tag)) {
             Draw.rect(b, st, 0, 0, 480, 180, Draw.withAlpha(0xFF333333, 0.75f * opacity));
