@@ -67,14 +67,14 @@ public final class Step1283SelfTest {
             @Override public void playMinecraft() { minecraft.incrementAndGet(); }
             @Override public String toggleKeyLabel() { return "K"; }
         };
-        DokiConfig cfg = new DokiConfig("", "", "start", 1280, 720);
-        VnSession first = new VnSession(cfg, data, pack, new NullAudioBackend(), host, m -> {}, true);
+        DokiConfig cfg = new DokiConfig("", "start", 1280, 720);
+        VnSession first = new VnSession(cfg, data, new NullAudioBackend(), host, m -> {}, true);
         check(first.onboardingPending(), "release session starts on the onboarding screen");
         first.key(VnKey.ADVANCE);
         check(!first.onboardingPending() && minecraft.get() == 1 && !first.launchesIntoDdlc(), "Enter accepts the default: Minecraft");
-        VnSession second = new VnSession(cfg, data, pack, new NullAudioBackend(), host, m -> {}, true);
+        VnSession second = new VnSession(cfg, data, new NullAudioBackend(), host, m -> {}, true);
         check(!second.onboardingPending(), "onboarding is shown only once");
-        VnSession legacy = new VnSession(cfg, Files.createTempDirectory("doki1283l"), pack, new NullAudioBackend(), host, m -> {});
+        VnSession legacy = new VnSession(cfg, Files.createTempDirectory("doki1283l"), new NullAudioBackend(), host, m -> {});
         check(!legacy.onboardingPending(), "non-release sessions (tests, sample assets) skip onboarding");
 
         System.out.println("Step1283SelfTest: " + passed + " passed, " + failed + " failed");

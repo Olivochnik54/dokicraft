@@ -35,6 +35,7 @@ public final class DDLCResourceLoader {
 
     public static Optional<Path> findGameDir(Path installOrGame) {
         if (installOrGame == null || !Files.isDirectory(installOrGame)) return Optional.empty();
+        if (DdlcLocator.isGameDir(installOrGame)) return Optional.of(installOrGame);
         Path game = installOrGame.getFileName() != null && installOrGame.getFileName().toString().equalsIgnoreCase("game")
                 ? installOrGame : installOrGame.resolve("game");
         if (Files.isDirectory(game) && hasContent(game)) return Optional.of(game);
@@ -46,20 +47,16 @@ public final class DDLCResourceLoader {
     private static boolean hasContent(Path dir) {
         try (Stream<Path> s = Files.list(dir)) {
             return s.anyMatch(p -> p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".rpa")
+                    || p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".rpyc")
                     || Files.isDirectory(p) && p.getFileName().toString().equalsIgnoreCase("images"));
         } catch (IOException e) { return false; }
     }
 
-    public static Result open(Path userConfiguredPath, Path packDir, ResourceProvider fallback) {
+    public static Result open(Path userConfiguredPath, ResourceProvider fallback) {
         CompositeProvider comp = new CompositeProvider();
         List<String> notes = new ArrayList<>();
         boolean found = false;
         boolean validRpaFound = false;
-
-        if (packDir != null && Files.isDirectory(packDir)) {
-            try { comp.add(new DirectoryProvider(packDir)); notes.add("Пакет: " + packDir); }
-            catch (IOException e) { notes.add("Не удалось прочитать пакет " + packDir + ": " + e.getMessage()); }
-        }
 
         List<Path> tries = new ArrayList<>();
         if (userConfiguredPath != null) tries.add(userConfiguredPath);
@@ -96,6 +93,7 @@ public final class DDLCResourceLoader {
                     }
                 }
                 found = true;
+                validRpaFound |= DdlcLocator.isGameDir(g);
                 if (!validRpaFound) notes.add("В каталоге game/ нет ни одного читаемого RPA с ресурсами DDLC.");
                 notes.add("Локальная копия игры: " + g);
             } catch (IOException e) { notes.add("Не удалось прочитать " + g + ": " + e.getMessage()); }

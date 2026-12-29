@@ -26,8 +26,8 @@ public final class Step1291SelfTest {
         Path install = Files.createTempDirectory("s1291");
         Path game = Files.createDirectories(install.resolve("game/images")).getParent();
         Files.writeString(game.resolve("script.rpy"), source);
-        return new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                Files.createTempDirectory("s1291-data"), null, new NullAudioBackend(), () -> { }, x -> { });
+        return new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                Files.createTempDirectory("s1291-data"), new NullAudioBackend(), () -> { }, x -> { });
     }
 
     private static VnSettings settings(VnSession s) throws Exception {

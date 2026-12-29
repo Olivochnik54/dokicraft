@@ -10,7 +10,7 @@ import java.io.IOException;
 import javax.imageio.ImageIO;
 
 final class NebulaWindow {
-    private static final int PIXELS_X = 320, PIXELS_Y = 180, FRAMES_PER_SECOND = 15, SHRINK = 4;
+    private static final int PIXELS_X = 160, PIXELS_Y = 90, FRAMES_PER_SECOND = 30, SHRINK = 8;
     private static final float WIDTH = 1280f, HEIGHT = 720f;
 
     private record Plane(int width, int height, byte[] value) {
@@ -87,12 +87,13 @@ final class NebulaWindow {
         long frame = (long) Math.floor(age * FRAMES_PER_SECOND + (flipped ? 0.5 : 0.0));
         double time = frame / (double) FRAMES_PER_SECOND;
         long version = frame * 512L + Math.round(opacity * 255f);
-        b.dynamicImage("nebula/" + s.tag, version, () -> paint(time, flipped, opacity),
+        Plane under = mask, over = maskb;
+        b.dynamicImage("nebula/" + s.tag, version, () -> paint(under, over, time, flipped, opacity),
                 st.x(place.x()), st.y(place.y()), width * st.scale(), height * st.scale());
         return true;
     }
 
-    private byte[] paint(double age, boolean flipped, float opacity) {
+    private static byte[] paint(Plane mask, Plane maskb, double age, boolean flipped, float opacity) {
         double pulse = Math.pow(Math.sin(age / 8.0), 64) * 0.5;
         float shift = (float) (((-age * 50.0) % (WIDTH * 2) + WIDTH * 2) % (WIDTH * 2) - WIDTH * 2);
         int[] pixels = new int[PIXELS_X * PIXELS_Y];

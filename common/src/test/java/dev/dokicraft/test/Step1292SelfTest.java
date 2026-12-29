@@ -35,8 +35,8 @@ public final class Step1292SelfTest {
             @Override public void quit() { }
             @Override public void setMousePosition(double x, double y) { warps.add(new double[]{x, y}); }
         };
-        return new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                Files.createTempDirectory("s1292-data"), null, new NullAudioBackend(), host, x -> { });
+        return new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                Files.createTempDirectory("s1292-data"), new NullAudioBackend(), host, x -> { });
     }
 
     private static Step1287SelfTest.Rec frames(VnSession s, double seconds) {

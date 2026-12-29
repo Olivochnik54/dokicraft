@@ -7,11 +7,18 @@
   "authors": [
     "DokiCraft contributors"
   ],
+  "icon": "assets/dokicraft/icon.png",
   "environment": "client",
   "entrypoints": {
     "client": [
       "dev.dokicraft.fabric.DokiCraftClient"
+    ],
+    "modmenu": [
+      "dev.dokicraft.fabric.DokiModMenu"
     ]
+  },
+  "suggests": {
+    "modmenu": "*"
   },
   "depends": {
     "fabricloader": ">=0.19.5",

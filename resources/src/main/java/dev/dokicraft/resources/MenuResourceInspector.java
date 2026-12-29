@@ -230,7 +230,7 @@ public final class MenuResourceInspector {
             System.err.println("usage: MenuResourceInspector <install dir or game dir> [out.txt]");
             System.exit(2);
         }
-        DDLCResourceLoader.Result opened = DDLCResourceLoader.open(Path.of(args[0]), null, null);
+        DDLCResourceLoader.Result opened = DDLCResourceLoader.open(Path.of(args[0]), null);
         try {
             opened.notes().forEach(System.err::println);
             Path out = args.length > 1 ? Path.of(args[1]) : Path.of("menu-resource-analysis.txt");

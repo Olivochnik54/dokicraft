@@ -87,8 +87,8 @@ public final class Step1295SelfTest {
                     $ renpy.ui.interact()
                     return
                 """);
-        VnSession s = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                Files.createTempDirectory("s1295-data"), null, new NullAudioBackend(), () -> { }, x -> { });
+        VnSession s = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                Files.createTempDirectory("s1295-data"), new NullAudioBackend(), () -> { }, x -> { });
         s.newGame();
         Object dialogue = field(s, "dialogue");
         check(String.valueOf(field(dialogue, "raw")).startsWith("{=edited}"), "style.edited reaches the textbox");

@@ -63,6 +63,11 @@ public final class DokiCraftClient implements ClientModInitializer {
             return;
         }
         if (mc.level != null || mc.gui.overlay() != null) return;
+        if (mc.gui.screen() instanceof TitleScreen && DokiRuntime.needsSetup()) {
+            McBridge.showScreen(mc, new DdlcBrowserScreen(mc.gui.screen(), true, path -> DokiRuntime.finishSetup(),
+                    DokiRuntime::finishSetup));
+            return;
+        }
         if (mc.gui.screen() instanceof TitleScreen && DokiRuntime.shouldInjectDokiMenu() && DokiRuntime.available())
             McBridge.showScreen(mc, new DokiScreen(DokiRuntime.session()));
     }

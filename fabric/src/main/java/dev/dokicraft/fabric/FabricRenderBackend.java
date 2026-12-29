@@ -81,29 +81,52 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
     private record DynamicTextureEntry(Identifier id, long version) {}
     private final java.util.Map<String, DynamicTextureEntry> dynamicTextures = new java.util.HashMap<>();
 
+    private static final int DYNAMIC_WIDTH = 160, DYNAMIC_HEIGHT = 90;
+    private record PendingImage(long version, java.util.concurrent.CompletableFuture<NativeImage> image) {}
+    private final java.util.Map<String, PendingImage> pendingImages = new java.util.HashMap<>();
+    private final java.util.concurrent.ExecutorService imageWorker =
+            java.util.concurrent.Executors.newSingleThreadExecutor(task -> {
+                Thread thread = new Thread(task, "dokicraft-image-worker");
+                thread.setDaemon(true);
+                thread.setPriority(Thread.NORM_PRIORITY - 1);
+                return thread;
+            });
+
     @Override public boolean dynamicImage(String key, long version, java.util.function.Supplier<byte[]> png,
                                           float x, float y, float width, float height) {
         DynamicTextureEntry entry = dynamicTextures.get(key);
-        if (entry == null || entry.version() != version) {
-            try {
-                NativeImage nativeImage = NativeImage.read(new ByteArrayInputStream(png.get()));
+        PendingImage pending = pendingImages.get(key);
+        if (pending != null && pending.image().isDone()) {
+            pendingImages.remove(key);
+            if (!pending.image().isCompletedExceptionally()) {
                 Identifier id = Identifier.fromNamespaceAndPath("dokicraft", "font/dynamic_" + (textTextureCounter++));
-                SmoothDynamicTexture texture = new SmoothDynamicTexture(() -> "dokicraft dynamic image", nativeImage);
+                SmoothDynamicTexture texture = new SmoothDynamicTexture(() -> "dokicraft dynamic image",
+                        pending.image().join());
                 Minecraft.getInstance().getTextureManager().register(id, texture);
                 if (entry != null) retiredTextures.add(entry.id());
-                entry = new DynamicTextureEntry(id, version);
+                entry = new DynamicTextureEntry(id, pending.version());
                 dynamicTextures.put(key, entry);
-            } catch (java.io.IOException e) {
-                return false;
             }
+            pending = null;
         }
+        if (pending == null && (entry == null || entry.version() != version)) {
+            pendingImages.put(key, new PendingImage(version, java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                try {
+                    return NativeImage.read(new ByteArrayInputStream(png.get()));
+                } catch (java.io.IOException e) {
+                    throw new java.io.UncheckedIOException(e);
+                }
+            }, imageWorker)));
+        }
+        if (entry == null) return true;
         AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(entry.id());
         if (texture == null || texture.getTextureView() == null || texture.getSampler() == null) return false;
         g.pose().pushMatrix();
         try {
             g.pose().translate(x, y);
-            g.pose().scale(width / 320f, height / 180f);
-            g.blit(texture.getTextureView(), texture.getSampler(), 0, 0, 320, 180, 0f, 1f, 0f, 1f);
+            g.pose().scale(width / DYNAMIC_WIDTH, height / DYNAMIC_HEIGHT);
+            g.blit(texture.getTextureView(), texture.getSampler(), 0, 0, DYNAMIC_WIDTH, DYNAMIC_HEIGHT,
+                    0f, 1f, 0f, 1f);
         } finally {
             g.pose().popMatrix();
         }
@@ -711,6 +734,8 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
         textCache.clear();
         for (DynamicTextureEntry e : dynamicTextures.values()) Minecraft.getInstance().getTextureManager().release(e.id());
         dynamicTextures.clear();
+        for (PendingImage pending : pendingImages.values()) pending.image().thenAccept(NativeImage::close);
+        pendingImages.clear();
         for (UploadedGlyphAtlas atlas : glyphAtlases.values()) atlas.close();
         glyphAtlases.clear();
         releaseRetiredTextures();

@@ -331,8 +331,8 @@ label script-ch5:
 """, StandardCharsets.UTF_8);
         Path data = Files.createTempDirectory("dokicraft-act1-data-");
         List<String> logs = new ArrayList<>();
-        DokiConfig cfg = new DokiConfig(install.toString(), "", "start", 1280, 720, 2);
-        VnSession session = new VnSession(cfg, data, null, new NullAudioBackend(), () -> {}, logs::add);
+        DokiConfig cfg = new DokiConfig(install.toString(), "start", 1280, 720, 2);
+        VnSession session = new VnSession(cfg, data, new NullAudioBackend(), () -> {}, logs::add);
         boolean[] deleted = {false};
         session.variables().registerFunction("delete_character", (args, kwargs) -> {
             if (args.size() != 1 || !kwargs.isEmpty()) throw new RenPyException("delete_character expects one argument");
@@ -556,8 +556,8 @@ label before_main_menu:
         Files.writeString(data.resolve("saves/persistent.json"), "{\"probe\":true}", StandardCharsets.UTF_8);
         List<String> logs = new ArrayList<>();
         VnSession session = new VnSession(
-                new DokiConfig(install.toString(), "", "start", 1280, 720, 1),
-                data, null, new NullAudioBackend(), () -> {}, logs::add);
+                new DokiConfig(install.toString(), "start", 1280, 720, 1),
+                data, new NullAudioBackend(), () -> {}, logs::add);
         try {
             check(logs.stream().anyMatch(line -> line.contains("[rpyc] script.rpyc slot 1: imported")),
                     "VnSession discovers and imports a local .rpyc resource");

@@ -48,8 +48,8 @@ label ch30_noskip:
     m "Here, I'll turn it off for you."
     jump start_loop
 """, StandardCharsets.UTF_8);
-        VnSession s = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                Files.createTempDirectory("s1287-data"), null, new NullAudioBackend(), () -> {}, x -> {});
+        VnSession s = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                Files.createTempDirectory("s1287-data"), new NullAudioBackend(), () -> {}, x -> {});
         s.variables().persistent.map.put("playthrough", 3L);
         s.newGame();
         check(s.currentInteraction() instanceof Interaction.Say a && a.text().startsWith("Monika monologue line one"), "Act 3 (playthrough 3) starts on Monika's line");
@@ -67,8 +67,8 @@ label ch30_noskip:
         s.setSkipping(true);
         check(Boolean.FALSE.equals(s.variables().eval("renpy.is_skipping()")), "a script re-enabling allow_skipping cannot reopen skip after tried_skip");
 
-        VnSession s2 = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                Files.createTempDirectory("s1287-data2"), null, new NullAudioBackend(), () -> {}, x -> {});
+        VnSession s2 = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                Files.createTempDirectory("s1287-data2"), new NullAudioBackend(), () -> {}, x -> {});
         s2.variables().persistent.map.put("playthrough", 2L);
         s2.newGame();
         s2.advanceKeyRepeat();
@@ -273,8 +273,8 @@ label updateconsole(text="", history=""):
     pause 3
     return
 """, StandardCharsets.UTF_8);
-        VnSession s = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                Files.createTempDirectory("s1287c-data"), null, new NullAudioBackend(), () -> {}, x -> {});
+        VnSession s = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                Files.createTempDirectory("s1287c-data"), new NullAudioBackend(), () -> {}, x -> {});
         s.newGame();
         Rec cap = new Rec(new MemoryProvider("x"));
         Interaction first = s.currentInteraction();

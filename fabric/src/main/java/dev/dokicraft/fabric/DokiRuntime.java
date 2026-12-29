@@ -13,7 +13,6 @@ import org.lwjgl.system.MemoryStack;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.nio.IntBuffer;
 import java.lang.reflect.Method;
 
@@ -28,14 +27,12 @@ final class DokiRuntime {
     private static boolean vanillaTitleSelected;
 
     static VnSession session() {
-        if (session == null && !failed) {
+        if (session == null && !failed && !needsSetup()) {
             try {
-                Path configDir = FabricLoader.getInstance().getConfigDir();
                 Path dataDir = FabricLoader.getInstance().getGameDir().resolve("dokicraft");
-                DokiConfig cfg = DokiConfig.load(configDir.resolve("dokicraft.json"));
-                Path pack = cfg.packPath() == null || cfg.packPath().isBlank() ? dataDir.resolve("pack") : Paths.get(cfg.packPath());
-                Files.createDirectories(pack);
-                session = new VnSession(cfg, dataDir, pack, new OpenAlAudioBackend(LOG::warn),
+                DokiConfig cfg = DdlcSetup.prepare(configFile(), LOG);
+                removeLegacyPack(dataDir);
+                session = new VnSession(cfg, dataDir, new OpenAlAudioBackend(LOG::warn),
                         new VnSession.Host() {
                             @Override public void quit() { McBridge.quitGame(Minecraft.getInstance()); }
 
@@ -104,12 +101,37 @@ final class DokiRuntime {
                             }
                         }, LOG::info, true);
                 textures = new TextureCache(session.resources(), LOG::warn);
-            } catch (IOException | RuntimeException e) {
+            } catch (RuntimeException e) {
                 failed = true;
                 LOG.error("DokiCraft failed to start; vanilla UI stays", e);
             }
         }
         return session;
+    }
+
+    private static Boolean ddlcMissing;
+
+    static boolean needsSetup() {
+        if (ddlcMissing == null) ddlcMissing = DdlcSetup.locate(configFile()).isEmpty();
+        return ddlcMissing;
+    }
+
+    static boolean started() { return session != null; }
+
+    static void finishSetup() { ddlcMissing = false; }
+
+    static Path configFile() {
+        return FabricLoader.getInstance().getConfigDir().resolve("dokicraft.json");
+    }
+
+    private static void removeLegacyPack(Path dataDir) {
+        Path pack = dataDir.resolve("pack");
+        try {
+            Files.deleteIfExists(pack.resolve("menu-theme.example.json"));
+            Files.deleteIfExists(pack);
+        } catch (IOException e) {
+            LOG.info("Keeping {} because it contains other files", pack);
+        }
     }
 
     private static boolean warpWithSdl(com.mojang.blaze3d.platform.Window window, long handle, double guiX, double guiY)

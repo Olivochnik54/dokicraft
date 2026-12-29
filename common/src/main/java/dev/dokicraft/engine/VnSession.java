@@ -109,11 +109,11 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     private long rollbackCheckpointSerial;
     private DDLCMenu.Screen lastScreen = DDLCMenu.Screen.MAIN;
 
-    public VnSession(DokiConfig cfg, Path dataDir, Path packDir, AudioBackend audioBackend, Host host, Consumer<String> log) {
-        this(cfg, dataDir, packDir, audioBackend, host, log, false);
+    public VnSession(DokiConfig cfg, Path dataDir, AudioBackend audioBackend, Host host, Consumer<String> log) {
+        this(cfg, dataDir, audioBackend, host, log, false);
     }
 
-    public VnSession(DokiConfig cfg, Path dataDir, Path packDir, AudioBackend audioBackend, Host host,
+    public VnSession(DokiConfig cfg, Path dataDir, AudioBackend audioBackend, Host host,
                      Consumer<String> log, boolean requireLocalRpa) {
         this.cfg = cfg; this.host = host; this.log = log; this.audioBackend = audioBackend;
         vars.setWarningSink(log);
@@ -121,7 +121,8 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         storage.loadSettings(settings);
 
         Path ddlc = cfg.ddlcPath() == null || cfg.ddlcPath().isBlank() ? null : Paths.get(cfg.ddlcPath());
-        DDLCResourceLoader.Result rr = DDLCResourceLoader.open(ddlc, packDir, SampleAssets.provider());
+        DDLCResourceLoader.Result rr = DDLCResourceLoader.open(ddlc, SampleAssets.provider());
+        prepareDebugDir(dataDir);
         releaseSetupRequired = requireLocalRpa && !rr.validRpaFound();
         ddlcFound = rr.validRpaFound();
         ddlcFoundPath = rr.gameDir() == null ? "" : rr.gameDir().toString();
@@ -130,7 +131,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         resources = rr.provider();
         if (resources instanceof CompositeProvider composite) composite.providers().add(0, thumbnailResources);
         rr.notes().forEach(log);
-        initializeRenPyConfig(rr.gameDir(), dataDir, packDir);
+        initializeRenPyConfig(rr.gameDir(), dataDir);
         installCharacterFilesystemProbes();
 
         audio = new AudioMixer(audioBackend, settings, resources, log);
@@ -158,16 +159,10 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         dialogue = new DDLCDialogue(settings);
         menu = new DDLCMenu(this, this, settings);
         menu.setOriginalButtonSet(requireLocalRpa);
-        menu.setStatus(rr.ddlcFound() ? "" : "Test assets only — set ddlcPath in config/dokicraft.json to connect a local copy");
+        menu.setStatus(rr.ddlcFound() ? "" : "Test assets only — set the DDLC folder in Mod Menu or config/dokicraft.json");
         if (rr.ddlcFound()) {
-            try { ResourceIndexReport.write(resources, dataDir.resolve("resource-index.txt")); log.accept("Resource index written: " + dataDir.resolve("resource-index.txt")); }
+            try { ResourceIndexReport.write(resources, debugFile(dataDir, "resource-index.txt")); log.accept("Resource index written: " + debugFile(dataDir, "resource-index.txt")); }
             catch (IOException e) { log.accept("Cannot write resource index: " + e.getMessage()); }
-        }
-        if (packDir != null) {
-            try {
-                Path ex = packDir.resolve("menu-theme.example.json");
-                if (!java.nio.file.Files.exists(ex)) { java.nio.file.Files.createDirectories(packDir); java.nio.file.Files.writeString(ex, MenuThemeLoader.exampleJson(), StandardCharsets.UTF_8); }
-            } catch (IOException e) { log.accept("Cannot write example menu theme: " + e.getMessage()); }
         }
         menu.setTheme(MenuThemeLoader.load(resources, log));
         if (menu.theme().hasDdlcPresentation()
@@ -180,8 +175,8 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                 () -> { if (menu.theme().selectSound() != null) audio.play("menu-ui", menu.theme().selectSound(), 0, false, false); });
         if (rr.ddlcFound()) {
             try {
-                MenuResourceInspector.write(resources, dataDir.resolve("menu-resource-analysis.txt"));
-                log.accept("Menu resource analysis written: " + dataDir.resolve("menu-resource-analysis.txt"));
+                MenuResourceInspector.write(resources, debugFile(dataDir, "menu-resource-analysis.txt"));
+                log.accept("Menu resource analysis written: " + debugFile(dataDir, "menu-resource-analysis.txt"));
             } catch (IOException e) { log.accept("Cannot write menu resource analysis: " + e.getMessage()); }
         }
 
@@ -1538,7 +1533,27 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         }
     }
 
-    private void initializeRenPyConfig(Path resolvedGameDir, Path dataDir, Path packDir) {
+    private static final List<String> DEBUG_FILES = List.of("resource-index.txt", "menu-resource-analysis.txt",
+            "dokicraft-screen-audit.txt", "dokicraft-init-audit.txt", "dokicraft-audit-unregistered.txt", "traceback.txt");
+
+    private static Path debugFile(Path dataDir, String name) {
+        return dataDir.resolve("debug").resolve(name);
+    }
+
+    private void prepareDebugDir(Path dataDir) {
+        try {
+            Files.createDirectories(dataDir.resolve("debug"));
+            for (String name : DEBUG_FILES) {
+                Path old = dataDir.resolve(name);
+                if (Files.isRegularFile(old))
+                    Files.move(old, debugFile(dataDir, name), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException e) {
+            log.accept("Cannot prepare the debug folder: " + e.getMessage());
+        }
+    }
+
+    private void initializeRenPyConfig(Path resolvedGameDir, Path dataDir) {
         Path gameDir = resolvedGameDir;
         if (gameDir == null && cfg.ddlcPath() != null && !cfg.ddlcPath().isBlank()) {
             gameDir = DDLCResourceLoader.findGameDir(Paths.get(cfg.ddlcPath())).orElse(null);
@@ -1560,7 +1575,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             }
             vars.config.setAttr("archives", archives);
         } else {
-            Path fallbackDir = (packDir != null ? packDir : dataDir).toAbsolutePath().normalize();
+            Path fallbackDir = dataDir.toAbsolutePath().normalize();
             vars.config.setAttr("basedir", dataDir.toAbsolutePath().normalize().toString());
             vars.config.setAttr("gamedir", fallbackDir.toString());
             vars.config.setAttr("archives", new ArrayList<>());
@@ -1849,7 +1864,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             log.accept("[screen-audit] no screens/transforms were found in the compiled scripts; no report written");
             return;
         }
-        Path reportPath = storage.dir().resolve("dokicraft-screen-audit.txt");
+        Path reportPath = debugFile(storage.dir(), "dokicraft-screen-audit.txt");
         try {
             Files.createDirectories(reportPath.getParent());
             Files.writeString(reportPath, screenAuditCollector.render("Step 12.84"), StandardCharsets.UTF_8);
@@ -1892,7 +1907,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             report.add(skipped);
             log.accept("[init-audit][import-skip] " + skipped);
         }
-        Path reportPath = storage.dir().resolve("dokicraft-init-audit.txt");
+        Path reportPath = debugFile(storage.dir(), "dokicraft-init-audit.txt");
         try {
             Files.createDirectories(reportPath.getParent());
             Files.writeString(reportPath, String.join(System.lineSeparator(), report) + System.lineSeparator(),
@@ -1921,7 +1936,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             log.accept("[audit_unregistered] ... " + (findings.size() - visibleLimit)
                     + " additional entries are in dokicraft-audit-unregistered.txt");
         if (findings.isEmpty()) report.add("No unregistered static image/function/label references found.");
-        Path reportPath = storage.dir().resolve("dokicraft-audit-unregistered.txt");
+        Path reportPath = debugFile(storage.dir(), "dokicraft-audit-unregistered.txt");
         try {
             Files.createDirectories(reportPath.getParent());
             Files.writeString(reportPath, String.join(System.lineSeparator(), report) + System.lineSeparator(),
@@ -2341,7 +2356,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     }
 
     private void writeRenPyTraceback(String message) {
-        Path traceback = storage.dir().resolve("traceback.txt");
+        Path traceback = debugFile(storage.dir(), "traceback.txt");
         String text = "I'm sorry, but an uncaught exception occurred.\n\n"
                 + "While running game code:\n"
                 + "  DokiCraft Ren'Py compatibility runtime\n\n"

@@ -1059,7 +1059,7 @@ except: recovered = True
         Files.write(game.resolve("notes.txt"), new byte[]{1});
         Optional<Path> found = DDLCResourceLoader.findGameDir(tmp.resolve("Install"));
         check(found.isPresent(), "findGameDir");
-        DDLCResourceLoader.Result r = DDLCResourceLoader.open(tmp.resolve("Install"), null, SampleAssets.provider());
+        DDLCResourceLoader.Result r = DDLCResourceLoader.open(tmp.resolve("Install"), SampleAssets.provider());
         check(r.ddlcFound(), "loader found local copy");
         eq(DDLCResourceLoader.autoImages(r.provider()).get(List.of("eve", "happy")), "images/eve happy.png", "autoImages words (lower-cased)");
         MemoryProvider indexProbe = new MemoryProvider("index-probe")
@@ -1078,7 +1078,7 @@ except: recovered = True
                         && "gui/poemgame/s_sticker_1.png".equals(generatedNames.get(List.of("gui", "poemgame", "s_sticker_1"))),
                 "autoImages indexes all folder-aware image/gui names with extensions removed");
         check(r.provider().exists("images/bg classroom.png"), "fallback sample provider");
-        DDLCResourceLoader.Result none = DDLCResourceLoader.open(tmp.resolve("nope"), null, SampleAssets.provider());
+        DDLCResourceLoader.Result none = DDLCResourceLoader.open(tmp.resolve("nope"), SampleAssets.provider());
         check(!none.ddlcFound() && none.provider().exists("audio/theme.wav"), "loader without game files falls back to samples");
         check(Arrays.equals(ImageCodec.pngSize(PngWriter.encode(7, 5, new int[35])), new int[]{7, 5}), "pngSize from IHDR");
         int[] sz = ImageCodec.pngSize(SampleAssets.provider().read("images/hana happy.png").orElseThrow());
@@ -1202,8 +1202,8 @@ except: recovered = True
         Files.write(originalCharacters.resolve("sayori.chr"), new byte[]{1, 2, 3});
         Files.writeString(game.getParent().resolve("script.rpy"), "label start:\n    return\n", StandardCharsets.UTF_8);
         Path data = Files.createTempDirectory("doki-traceback-data");
-        VnSession session = new VnSession(new DokiConfig(game.getParent().toString(), "", "start", 1280, 720),
-                data, null, new NullAudioBackend(), () -> {}, x -> {});
+        VnSession session = new VnSession(new DokiConfig(game.getParent().toString(), "start", 1280, 720),
+                data, new NullAudioBackend(), () -> {}, x -> {});
         Files.createDirectories(data.resolve("characters"));
         Files.write(data.resolve("characters/sayori.chr"), new byte[]{1, 2, 3});
         Files.delete(data.resolve("characters/sayori.chr"));
@@ -1241,8 +1241,8 @@ except: recovered = True
                 movedCursor[0] = guiX; movedCursor[1] = guiY;
             }
         };
-        VnSession session = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                data, null, backend, mouseHost, x -> {});
+        VnSession session = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                data, backend, mouseHost, x -> {});
         RenPyVariables vars = session.variables();
         vars.define("audio.t5", "<loop 4.5>bgm/one.ogg");
         eq(vars.eval("renpy.display.set_mouse_pos(320, 180)"), null,
@@ -1379,8 +1379,8 @@ except: recovered = True
         Path game = Files.createDirectories(install.resolve("game/images"));
         Files.writeString(game.getParent().resolve("script.rpy"), "label start:\n    return\n", StandardCharsets.UTF_8);
         Path data = Files.createTempDirectory("doki-list-saves-data");
-        VnSession session = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                data, null, new NullAudioBackend(), () -> {}, x -> {});
+        VnSession session = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                data, new NullAudioBackend(), () -> {}, x -> {});
         RenPyVariables vars = session.variables();
 
         eq(vars.eval("renpy.list_saved_games()"), List.of(),
@@ -1434,8 +1434,8 @@ label start:
     return
 """, StandardCharsets.UTF_8);
         Path data = Files.createTempDirectory("doki-persistent-api-data");
-        DokiConfig cfg = new DokiConfig(install.toString(), "", "start", 1280, 720);
-        VnSession session = new VnSession(cfg, data, null, new NullAudioBackend(), () -> {}, x -> {});
+        DokiConfig cfg = new DokiConfig(install.toString(), "start", 1280, 720);
+        VnSession session = new VnSession(cfg, data, new NullAudioBackend(), () -> {}, x -> {});
         session.newGame();
         check(session.currentInteraction() instanceof Interaction.Say say && say.text().equals("Persistent API test"),
                 "script can call renpy.save_persistent and continue to the next dialogue");
@@ -1447,7 +1447,7 @@ label start:
                 "renpy.save_persistent writes into the DokiCraft saves directory");
         session.close();
 
-        VnSession reloaded = new VnSession(cfg, data, null, new NullAudioBackend(), () -> {}, x -> {});
+        VnSession reloaded = new VnSession(cfg, data, new NullAudioBackend(), () -> {}, x -> {});
         eq(reloaded.variables().persistent.map.get("seen_natsuki_cg"), true,
                 "renpy.save_persistent persists the viewed-CG flag across sessions");
         eq(reloaded.variables().persistent.map.get("seen_cg_names"), List.of("n_cg1_base", "n_cg1_exp1"),
@@ -1999,8 +1999,8 @@ label start:
 
     static void testRenderUsesFullFrameDelta() throws Exception {
         Path tmp = Files.createTempDirectory("doki-frame-delta");
-        DokiConfig cfg = new DokiConfig(tmp.resolve("missing-ddlc-install").toString(), "", "start", 1280, 720);
-        VnSession session = new VnSession(cfg, Files.createTempDirectory("doki-frame-delta-data"), null,
+        DokiConfig cfg = new DokiConfig(tmp.resolve("missing-ddlc-install").toString(), "start", 1280, 720);
+        VnSession session = new VnSession(cfg, Files.createTempDirectory("doki-frame-delta-data"),
                 new NullAudioBackend(), () -> {}, ignored -> {});
         session.newGame();
         double before = session.sceneManager().scene.clock;
@@ -2015,8 +2015,8 @@ label start:
         Path tmp = Files.createTempDirectory("doki-sess");
         List<String> logs = new ArrayList<>(); boolean[] quit = {false};
         NullAudioBackend audio = new NullAudioBackend();
-        DokiConfig cfg = new DokiConfig(tmp.resolve("no-ddlc-install").toString(), "", "start", 1280, 720);
-        VnSession s = new VnSession(cfg, tmp, null, audio, () -> quit[0] = true, logs::add);
+        DokiConfig cfg = new DokiConfig(tmp.resolve("no-ddlc-install").toString(), "start", 1280, 720);
+        VnSession s = new VnSession(cfg, tmp, audio, () -> quit[0] = true, logs::add);
         FakeBackend fb = new FakeBackend(s.resources());
         s.render(fb, 0.05); check(fb.texts > 0, "main menu renders text"); eq(s.mode(), VnSession.Mode.MENU, "starts in menu");
         click(s, "New Game");
@@ -2071,14 +2071,14 @@ label start:
         eq(s.mode(), VnSession.Mode.MENU, "loaded game plays to the end");
 
         s.close();
-        VnSession s2 = new VnSession(cfg, tmp, null, new NullAudioBackend(), () -> {}, x -> {});
+        VnSession s2 = new VnSession(cfg, tmp, new NullAudioBackend(), () -> {}, x -> {});
         eq(s2.variables().persistent.map.get("sample_runs"), 1L, "persistent survives restart");
         click(s2, "New Game");
         eq(s2.variables().persistent.map.get("sample_runs"), 2L, "persistent keeps counting after restart");
         s2.close();
 
         Path s3dir = Files.createTempDirectory("doki-s3");
-        VnSession s3 = new VnSession(cfg, s3dir, null, new NullAudioBackend(), () -> quit[0] = true, x -> {});
+        VnSession s3 = new VnSession(cfg, s3dir, new NullAudioBackend(), () -> quit[0] = true, x -> {});
         click(s3, "New Game"); s3.key(VnKey.MENU); eq(s3.mode(), VnSession.Mode.GAME_MENU, "Esc opens game menu");
         s3.key(VnKey.MENU); eq(s3.mode(), VnSession.Mode.GAME, "Esc closes game menu");
         Cap uiBeforeHide = new Cap(1280, 720);
@@ -2877,7 +2877,7 @@ transform grouped:
     static void testMenuInput() throws Exception {
         boolean[] quit = {false};
         Path menuData = Files.createTempDirectory("doki-menu");
-        VnSession s = new VnSession(new DokiConfig(menuData.resolve("no-ddlc-install").toString(), "", "start", 1280, 720), menuData, null, new NullAudioBackend(), () -> quit[0] = true, x -> {});
+        VnSession s = new VnSession(new DokiConfig(menuData.resolve("no-ddlc-install").toString(), "start", 1280, 720), menuData, new NullAudioBackend(), () -> quit[0] = true, x -> {});
         Cap cap = new Cap(1280, 720); cap.res = s.resources();
         s.render(cap, 0.05);
         eq(s.menu().focusIndex(), 0, "focus starts on New Game");
@@ -2898,7 +2898,7 @@ transform grouped:
         for (int i = 0; i < 5 && s.menu().focusIndex() != 4; i++) s.key(VnKey.DOWN);
         eq(s.menu().focusIndex(), 4, "focus on Quit"); s.key(VnKey.ADVANCE); check(quit[0], "Quit closes the game via host");
         Path gameData = Files.createTempDirectory("doki-menu2");
-        VnSession g = new VnSession(new DokiConfig(gameData.resolve("no-ddlc-install").toString(), "", "start", 1280, 720), gameData, null, new NullAudioBackend(), () -> {}, x -> {});
+        VnSession g = new VnSession(new DokiConfig(gameData.resolve("no-ddlc-install").toString(), "start", 1280, 720), gameData, new NullAudioBackend(), () -> {}, x -> {});
         Cap gc = new Cap(1280, 720); gc.res = g.resources(); g.render(gc, 0.05);
         g.key(VnKey.ADVANCE); eq(g.mode(), VnSession.Mode.GAME, "Enter on New Game starts the script at 'start'");
         int guard = 0; FakeBackend fb = new FakeBackend(g.resources());
@@ -2927,8 +2927,8 @@ label start:
 """, StandardCharsets.UTF_8);
 
         Path data = Files.createTempDirectory("doki-init-store-data");
-        DokiConfig cfg = new DokiConfig(install.toString(), "", "start", 1280, 720);
-        VnSession session = new VnSession(cfg, data, null, new NullAudioBackend(), () -> {}, x -> {});
+        DokiConfig cfg = new DokiConfig(install.toString(), "start", 1280, 720);
+        VnSession session = new VnSession(cfg, data, new NullAudioBackend(), () -> {}, x -> {});
         check(session.variables().eval("restore_all_characters") instanceof PyCallable,
                 "init-python function is registered before New Game");
         check(Objects.equals(session.variables().eval("random.randint(7, 7)"), 7L)
@@ -2982,8 +2982,8 @@ label start:
     return
 """, StandardCharsets.UTF_8);
         Path data = Files.createTempDirectory("doki-window-show-hide-data");
-        VnSession session = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                data, null, new NullAudioBackend(), () -> {}, x -> {});
+        VnSession session = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                data, new NullAudioBackend(), () -> {}, x -> {});
         check(Boolean.TRUE.equals(session.variables().eval("_window"))
                         && Boolean.FALSE.equals(session.variables().eval("_window_auto")),
                 "the store exposes Ren'Py's initial _window and _window_auto state");
@@ -3068,8 +3068,8 @@ label ch0_kill:
     return
 """, StandardCharsets.UTF_8);
         Path data = Files.createTempDirectory("doki-act1-data");
-        DokiConfig cfg = new DokiConfig(install.toString(), "", "ch0_main", 1280, 720);
-        VnSession first = new VnSession(cfg, data, null, new NullAudioBackend(), () -> {}, x -> {});
+        DokiConfig cfg = new DokiConfig(install.toString(), "ch0_main", 1280, 720);
+        VnSession first = new VnSession(cfg, data, new NullAudioBackend(), () -> {}, x -> {});
         first.newGame();
         check(first.currentInteraction() instanceof Interaction.Say say && say.text().equals("Act 1 first scene"),
                 "Act 1 character guard reads the sandbox copy and continues to the first scene");
@@ -3081,7 +3081,7 @@ label ch0_kill:
         first.close();
 
         Files.delete(sandboxCharacter);
-        VnSession afterDeletion = new VnSession(cfg, data, null, new NullAudioBackend(), () -> {}, x -> {});
+        VnSession afterDeletion = new VnSession(cfg, data, new NullAudioBackend(), () -> {}, x -> {});
         afterDeletion.newGame();
         check(afterDeletion.currentInteraction() instanceof Interaction.Say say && say.text().equals("Character file missing route"),
                 "missing sandbox character file triggers renpy.jump to the story's alternate label");
@@ -3105,8 +3105,8 @@ label ch0_kill:
         Path data = Files.createTempDirectory("doki-firstrun-data");
         Path legacyGameMarker = Files.createDirectories(data.resolve("game")).resolve("firstrun");
         Files.writeString(legacyGameMarker, "duplicate\n", StandardCharsets.UTF_8);
-        DokiConfig cfg = new DokiConfig(install.toString(), "", "start", 1280, 720);
-        VnSession fresh = new VnSession(cfg, data, null, new NullAudioBackend(), () -> {}, x -> {});
+        DokiConfig cfg = new DokiConfig(install.toString(), "start", 1280, 720);
+        VnSession fresh = new VnSession(cfg, data, new NullAudioBackend(), () -> {}, x -> {});
         check(!Files.exists(legacyGameMarker) && !Files.exists(data.resolve("game")),
                 "legacy dokicraft/game/firstrun duplicate is removed; saves/firstrun is the only marker path");
         check(Boolean.FALSE.equals(fresh.variables().eval("renpy.loadable('firstrun')")),
@@ -3139,7 +3139,7 @@ label ch0_kill:
 
         Files.writeString(data.resolve("characters/monika.chr"), "story-modified\n", StandardCharsets.UTF_8);
         Files.delete(data.resolve("characters/sayori.chr"));
-        VnSession continued = new VnSession(cfg, data, null, new NullAudioBackend(), () -> {}, x -> {});
+        VnSession continued = new VnSession(cfg, data, new NullAudioBackend(), () -> {}, x -> {});
         eq(Files.readString(data.resolve("characters/monika.chr")), "story-modified\n",
                 "an existing character workspace preserves story changes");
         check(!Files.exists(data.resolve("characters/sayori.chr")),
@@ -3153,7 +3153,7 @@ label ch0_kill:
         check(Files.isRegularFile(data.resolve("saves/persistent.json")),
                 "persistent.json exists before testing a marker-only reset");
         Files.delete(data.resolve("saves/firstrun"));
-        VnSession markerOnlyReset = new VnSession(cfg, data, null, new NullAudioBackend(), () -> {}, x -> {});
+        VnSession markerOnlyReset = new VnSession(cfg, data, new NullAudioBackend(), () -> {}, x -> {});
         check(Boolean.FALSE.equals(markerOnlyReset.variables().eval("renpy.loadable('firstrun')")),
                 "deleting only saves/firstrun makes renpy.loadable false even while persistent.json remains");
         throwsRenPy(() -> markerOnlyReset.variables().eval("renpy.file('firstrun').read()"),
@@ -3170,7 +3170,7 @@ label ch0_kill:
         Files.deleteIfExists(data.resolve("saves/firstrun"));
         Files.deleteIfExists(data.resolve("saves/persistent.json"));
         Files.deleteIfExists(data.resolve("persistent.json"));
-        VnSession resetMarkerOnly = new VnSession(cfg, data, null, new NullAudioBackend(), () -> {}, x -> {});
+        VnSession resetMarkerOnly = new VnSession(cfg, data, new NullAudioBackend(), () -> {}, x -> {});
         check(Boolean.FALSE.equals(resetMarkerOnly.variables().eval("renpy.loadable('firstrun')")),
                 "removing firstrun and persistent.json makes the persistent marker unavailable");
         eq(Files.readString(data.resolve("characters/monika.chr")), "story-modified\n",
@@ -3195,7 +3195,7 @@ label ch0_kill:
         Files.deleteIfExists(data.resolve("saves/firstrun"));
         Files.deleteIfExists(data.resolve("saves/persistent.json"));
         Files.deleteIfExists(data.resolve("persistent.json"));
-        VnSession newWorkspace = new VnSession(cfg, data, null, new NullAudioBackend(), () -> {}, x -> {});
+        VnSession newWorkspace = new VnSession(cfg, data, new NullAudioBackend(), () -> {}, x -> {});
         eq(Files.readString(data.resolve("characters/monika.chr")), "monika-original\n",
                 "removing the entire private workspace seeds a clean monika.chr copy");
         eq(Files.readString(data.resolve("characters/sayori.chr")), "sayori-original\n",
@@ -3209,7 +3209,7 @@ label ch0_kill:
 
         Path emptyData = Files.createTempDirectory("doki-existing-empty-character-workspace");
         Files.createDirectories(emptyData.resolve("characters"));
-        VnSession emptyWorkspace = new VnSession(cfg, emptyData, null, new NullAudioBackend(), () -> {}, x -> {});
+        VnSession emptyWorkspace = new VnSession(cfg, emptyData, new NullAudioBackend(), () -> {}, x -> {});
         check(!Files.exists(emptyData.resolve("characters/sayori.chr")),
                 "an existing empty characters directory is not populated from the original install");
         emptyWorkspace.close();
@@ -3232,8 +3232,8 @@ label start:
         Path saves = Files.createDirectories(data.resolve("saves"));
         Files.writeString(saves.resolve("persistent.json"), "{\"prior_run\":true}", StandardCharsets.UTF_8);
         List<String> logs = new ArrayList<>();
-        VnSession session = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                data, null, new NullAudioBackend(), () -> {}, logs::add);
+        VnSession session = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                data, new NullAudioBackend(), () -> {}, logs::add);
         check(!Files.exists(saves.resolve("persistent.json")),
                 "renpy.unlink_persistent is available inside splash.rpy before the main menu");
         check(session.variables().persistent.map.isEmpty(),
@@ -3273,8 +3273,8 @@ label start:
 """, StandardCharsets.UTF_8);
         Path data = Files.createTempDirectory("doki-startup-labels-data");
         List<String> logs = new ArrayList<>();
-        VnSession normal = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                data, null, new NullAudioBackend(), () -> {}, logs::add);
+        VnSession normal = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                data, new NullAudioBackend(), () -> {}, logs::add);
         check(Boolean.TRUE.equals(normal.variables().persistent.map.get("before_main_menu_ran")),
                 "before_main_menu runs automatically before the DDLC menu");
         check(Boolean.TRUE.equals(normal.variables().persistent.map.get("intro_seen")),
@@ -3340,8 +3340,8 @@ label start:
 """, StandardCharsets.UTF_8);
         Path quickData = Files.createTempDirectory("doki-startup-quick-ending-data");
         Files.createDirectories(quickData.resolve("characters"));
-        VnSession quick = new VnSession(new DokiConfig(quickInstall.toString(), "", "start", 1280, 720),
-                quickData, null, new NullAudioBackend(), () -> {}, logs::add);
+        VnSession quick = new VnSession(new DokiConfig(quickInstall.toString(), "start", 1280, 720),
+                quickData, new NullAudioBackend(), () -> {}, logs::add);
         check(quick.startupOverride(), "a before_main_menu jump activates the alternate startup route");
         check(quick.mode() == VnSession.Mode.GAME && quick.currentInteraction() instanceof Interaction.Pause,
                 "the quick-ending label remains active before the main menu");
@@ -3381,8 +3381,8 @@ label start:
         Path failingData = Files.createTempDirectory("doki-startup-quick-ending-error-data");
         Files.createDirectories(failingData.resolve("characters"));
         List<String> failureLogs = new ArrayList<>();
-        VnSession failingQuick = new VnSession(new DokiConfig(failingInstall.toString(), "", "start", 1280, 720),
-                failingData, null, new NullAudioBackend(), () -> {}, failureLogs::add);
+        VnSession failingQuick = new VnSession(new DokiConfig(failingInstall.toString(), "start", 1280, 720),
+                failingData, new NullAudioBackend(), () -> {}, failureLogs::add);
         check(failingQuick.startupOverride() && failingQuick.mode() == VnSession.Mode.GAME
                         && failingQuick.currentInteraction() instanceof Interaction.Pause,
                 "quick-ending route is active before its post-END script error");
@@ -3409,8 +3409,8 @@ label start:
         Files.writeString(game.getParent().resolve("transforms-test.rpy"),
                 "init python:\n    transform_init_probe = i11\nlabel start:\n    $ transform_runtime_probe = i11\n    \"ready\"\n    return\n", StandardCharsets.UTF_8);
         Path data = Files.createTempDirectory("doki-position-bindings-data");
-        VnSession session = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                data, null, new NullAudioBackend(), () -> {}, x -> {});
+        VnSession session = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                data, new NullAudioBackend(), () -> {}, x -> {});
         String[] families = {"t", "i", "f", "s", "h", "hf", "d", "l"};
         long[][] positions = {{640}, {400, 880}, {240, 640, 1040}, {200, 493, 786, 1080}};
         int registered = 0;
@@ -3476,8 +3476,8 @@ label start:
         Path pack = Files.createDirectories(tmp.resolve("pack")); Path data = tmp.resolve("data");
         Files.writeString(pack.resolve("menu-theme.json"), "{\"background\":{\"image\":\"images/bg classroom.png\",\"mode\":\"cover\"},\"layers\":[{\"image\":\"images/hana happy.png\",\"anchorX\":\"right\",\"x\":-40}]}");
         List<String> logs = new ArrayList<>();
-        DokiConfig localCopyConfig = new DokiConfig(tmp.resolve("Install").toString(), "", "start", 1280, 720);
-        VnSession s = new VnSession(localCopyConfig, data, pack, new NullAudioBackend(), () -> {}, logs::add);
+        DokiConfig localCopyConfig = new DokiConfig(tmp.resolve("Install").toString(), "start", 1280, 720);
+        VnSession s = new VnSession(localCopyConfig, data, new NullAudioBackend(), () -> {}, logs::add);
         Path sandboxMonika = data.resolve("characters/monika.chr");
         check(Files.isRegularFile(sandboxMonika), "local character .chr is copied into DokiCraft workspace");
         eq(Files.readString(sandboxMonika), "original-monika-data\n", "character sandbox starts as a copy of the local game file");
@@ -3552,7 +3552,7 @@ label start:
         check(cap.texts.contains("New Game") && cap.texts.contains("Quit") && !cap.texts.contains("DokiCraft"), "themed menu keeps the buttons and drops built-in title art");
         check(logs.stream().noneMatch(l -> l.contains("not found") || l.contains("error") || l.contains("Unknown")), "no errors in the log: " + logs);
         s.close();
-        VnSession sAgain = new VnSession(localCopyConfig, data, pack, new NullAudioBackend(), () -> {}, x -> {});
+        VnSession sAgain = new VnSession(localCopyConfig, data, new NullAudioBackend(), () -> {}, x -> {});
         eq(Files.readString(sandboxMonika), "sandbox-only-change\n",
                 "character workspace changes survive restart and are not overwritten from originals");
         sAgain.close();
@@ -3721,8 +3721,8 @@ label start:
     return
 """, StandardCharsets.UTF_8);
         Path data = Files.createTempDirectory("doki-display-menu-data");
-        VnSession session = new VnSession(new DokiConfig(game.toString(), "", "start", 1280, 720),
-                data, null, new NullAudioBackend(), () -> {}, x -> {});
+        VnSession session = new VnSession(new DokiConfig(game.toString(), "start", 1280, 720),
+                data, new NullAudioBackend(), () -> {}, x -> {});
         try {
             check(session.variables().eval("renpy.display_menu") instanceof PyCallable
                             && session.variables().eval("renpy.exports.display_menu") instanceof PyCallable,
@@ -3761,8 +3761,8 @@ label start:
 """, StandardCharsets.UTF_8);
         Path data = Files.createTempDirectory("doki-call-screen-data");
         List<String> callScreenLogs = new ArrayList<>();
-        VnSession session = new VnSession(new DokiConfig(game.toString(), "", "start", 1280, 720),
-                data, null, new NullAudioBackend(), () -> {}, callScreenLogs::add);
+        VnSession session = new VnSession(new DokiConfig(game.toString(), "start", 1280, 720),
+                data, new NullAudioBackend(), () -> {}, callScreenLogs::add);
         try {
             check(session.variables().eval("renpy.call_screen") instanceof PyCallable
                             && session.variables().eval("renpy.exports.call_screen") instanceof PyCallable,
@@ -3875,8 +3875,8 @@ label poem:
 
         Path data = Files.createTempDirectory("doki-poem-data");
         List<String> logs = new ArrayList<>();
-        VnSession session = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                data, null, new NullAudioBackend(), () -> {}, logs::add);
+        VnSession session = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                data, new NullAudioBackend(), () -> {}, logs::add);
         eq(session.variables().eval("len(full_wordlist)"), 200L,
                 "local poemwords.txt is parsed into the init-store word list");
         Map<String, Object> legacyStore = new LinkedHashMap<>(session.variables().snapshotVars());
@@ -3992,8 +3992,8 @@ label poem:
         session.close();
 
         Path actThreeData = Files.createTempDirectory("doki-poem-act3-data");
-        VnSession actThreeSession = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                actThreeData, null, new NullAudioBackend(), () -> {}, logs::add);
+        VnSession actThreeSession = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                actThreeData, new NullAudioBackend(), () -> {}, logs::add);
         actThreeSession.variables().persistent.map.put("playthrough", 3L);
         actThreeSession.newGame();
         check(actThreeSession.currentInteraction() instanceof Interaction.PoemGame,
@@ -4040,8 +4040,8 @@ label start:
         Files.writeString(persistent, "{}", StandardCharsets.UTF_8);
         Files.write(game.resolve("show-api.png"), PngWriter.encode(8, 8, new int[64]));
 
-        VnSession session = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                data, null, new NullAudioBackend(), () -> {}, x -> {});
+        VnSession session = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                data, new NullAudioBackend(), () -> {}, x -> {});
 
         session.sceneManager().defineImage(List.of("poem"), "#000000");
         session.sceneManager().show(List.of("poem"), null, List.of(), null);
@@ -4143,8 +4143,8 @@ label start:
     show final_message
     return
 """, StandardCharsets.UTF_8);
-        VnSession session = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                Files.createTempDirectory("doki-act4-terminal-data"), null, new NullAudioBackend(), () -> {}, x -> {});
+        VnSession session = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                Files.createTempDirectory("doki-act4-terminal-data"), new NullAudioBackend(), () -> {}, x -> {});
         session.newGame();
         check(session.mode() == VnSession.Mode.GAME
                         && session.currentInteraction() instanceof Interaction.Pause pause && pause.hard()
@@ -4183,8 +4183,8 @@ label start:
 
         Path data = Files.createTempDirectory("doki-poem-reading-data");
         List<String> logs = new ArrayList<>();
-        VnSession session = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                data, null, new NullAudioBackend(), () -> {}, logs::add);
+        VnSession session = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                data, new NullAudioBackend(), () -> {}, logs::add);
         PyObject samplePoem = new PyObject() {
             @Override public Object getAttr(String name) {
                 return switch (name) {
@@ -4509,8 +4509,8 @@ label start:
             @Override public void quit() { quit[0] = true; }
             @Override public void setMousePosition(double x, double y) { mouse[0] = x; mouse[1] = y; }
         };
-        VnSession session = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                data, null, new NullAudioBackend(), host, x -> {});
+        VnSession session = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                data, new NullAudioBackend(), host, x -> {});
         session.newGame();
         check(session.currentInteraction() instanceof Interaction.Say,
                 "Act 3 compatibility probe starts a normal script interaction");
@@ -4619,8 +4619,8 @@ label subroutine:
     "inside subroutine"
     return
 """, StandardCharsets.UTF_8);
-        VnSession session = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                Files.createTempDirectory("doki-return-stack-data"), null,
+        VnSession session = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                Files.createTempDirectory("doki-return-stack-data"),
                 new NullAudioBackend(), () -> {}, x -> {});
         session.newGame();
         check(session.currentInteraction() instanceof Interaction.Say say
@@ -4697,8 +4697,8 @@ label credits:
         Path saves = Files.createDirectories(data.resolve("saves"));
         Files.writeString(saves.resolve("persistent.json"), "{\"playthrough\":2}", StandardCharsets.UTF_8);
         List<String> log = new ArrayList<>();
-        VnSession session = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                data, null, new NullAudioBackend(), () -> {}, log::add);
+        VnSession session = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                data, new NullAudioBackend(), () -> {}, log::add);
         check(session.mode() == VnSession.Mode.GAME
                         && session.currentInteraction() instanceof Interaction.Say say
                         && say.text().contains("Act 3 Monika room entry"),
@@ -4711,8 +4711,8 @@ label credits:
                 "autoload redirect preserves persistent.playthrough == 2");
         Files.delete(characters.resolve("monika.chr"));
         session.close();
-        session = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                data, null, new NullAudioBackend(), () -> {}, log::add);
+        session = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                data, new NullAudioBackend(), () -> {}, log::add);
         check(Boolean.TRUE.equals(session.variables().eval("act4_entered"))
                         && Boolean.TRUE.equals(session.variables().eval("credits_entered"))
                         && session.currentInteraction() instanceof Interaction.Say credits
@@ -4731,8 +4731,8 @@ label credits:
             String script = "label start:\n    python:\n        try:\n            " + restartCall + "\n        except:\n            restart_was_caught = True\n    \"unreachable after " + api + "\"\n    return\n";
             Files.writeString(game.getParent().resolve("script.rpy"), script, StandardCharsets.UTF_8);
             List<String> log = new ArrayList<>();
-            VnSession session = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                    Files.createTempDirectory("doki-restart-data"), null, new NullAudioBackend(), () -> {}, log::add);
+            VnSession session = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                    Files.createTempDirectory("doki-restart-data"), new NullAudioBackend(), () -> {}, log::add);
             session.newGame();
             check(session.mode() == VnSession.Mode.MENU && session.currentInteraction() == null
                             && log.stream().anyMatch(line -> line.contains("[restart]") && line.contains(api)),
@@ -4767,8 +4767,8 @@ label restart_by_target:
     return
 """.formatted(targetCase[0]), StandardCharsets.UTF_8);
             List<String> log = new ArrayList<>();
-            VnSession session = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                    Files.createTempDirectory("doki-restart-target-data"), null, new NullAudioBackend(), () -> {}, log::add);
+            VnSession session = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                    Files.createTempDirectory("doki-restart-target-data"), new NullAudioBackend(), () -> {}, log::add);
             session.newGame();
             boolean targetPassed = session.mode() == VnSession.Mode.GAME
                     && session.currentInteraction() instanceof Interaction.Say say
@@ -4785,8 +4785,8 @@ label restart_by_target:
         Files.createDirectories(skipGame.resolve("images"));
         Files.writeString(skipGame.resolve("script.rpy"),
                 "label start:\n    \"Skip state probe\"\n    return\n", StandardCharsets.UTF_8);
-        VnSession skipSession = new VnSession(new DokiConfig(skipInstall.toString(), "", "start", 1280, 720),
-                Files.createTempDirectory("doki-is-skipping-data"), null, new NullAudioBackend(), () -> {}, x -> {});
+        VnSession skipSession = new VnSession(new DokiConfig(skipInstall.toString(), "start", 1280, 720),
+                Files.createTempDirectory("doki-is-skipping-data"), new NullAudioBackend(), () -> {}, x -> {});
         skipSession.newGame();
         check(Boolean.FALSE.equals(skipSession.variables().eval("renpy.is_skipping()")),
                 "renpy.is_skipping starts false during an ordinary interaction");
@@ -4843,8 +4843,8 @@ label monika_line:
     return
 """, StandardCharsets.UTF_8);
         List<String> skipLogs = new ArrayList<>();
-        VnSession session = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                Files.createTempDirectory("doki-act3-monika-skip-data"), null,
+        VnSession session = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                Files.createTempDirectory("doki-act3-monika-skip-data"),
                 new NullAudioBackend(), () -> {}, skipLogs::add);
         session.variables().persistent.map.put("playthrough", 3L);
         session.newGame();
@@ -4911,8 +4911,8 @@ label monika_line:
         for (String sticker : List.of("s_sticker_1.png", "n_sticker_1.png", "y_sticker_1.png", "m_sticker_1.png"))
             Files.write(guiFiles.resolve(sticker), PngWriter.encode(8, 8, new int[64]));
         Files.writeString(install.resolve("game/script.rpy"), "label start:\n    \"room alias probe\"\n    return\n", StandardCharsets.UTF_8);
-        VnSession session = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                Files.createTempDirectory("doki-monika-room-data"), null, new NullAudioBackend(), () -> {}, x -> {});
+        VnSession session = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                Files.createTempDirectory("doki-monika-room-data"), new NullAudioBackend(), () -> {}, x -> {});
         Map<String, String> creditsAliases = new LinkedHashMap<>();
         creditsAliases.put("end_glitch1", "images/bg/end-glitch1.jpg");
         creditsAliases.put("credits_logo", "gui/logo.png");
@@ -5084,8 +5084,8 @@ label start:
     $ renpy.display.behavior.clear_keymap_cache()
     return
 """, StandardCharsets.UTF_8);
-        VnSession session = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                Files.createTempDirectory("doki-act4-credits-audit-data"), null,
+        VnSession session = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                Files.createTempDirectory("doki-act4-credits-audit-data"),
                 new NullAudioBackend(), () -> {}, message -> {});
         Script auditedScript = new Script();
         new RenPyParser(auditedScript).parse("game/script.rpy", Files.readString(game.resolve("script.rpy"), StandardCharsets.UTF_8));
@@ -5128,8 +5128,8 @@ label credits_audit_route:
 """, StandardCharsets.UTF_8);
         List<String> auditLog = new ArrayList<>();
         Path dataDir = Files.createTempDirectory("doki-unregistered-audit-data");
-        VnSession session = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                dataDir, null, new NullAudioBackend(), () -> {}, auditLog::add);
+        VnSession session = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                dataDir, new NullAudioBackend(), () -> {}, auditLog::add);
         session.newGame();
         check(auditLog.stream().anyMatch(line -> line.contains("[audit_unregistered]")
                         && line.contains("absent_act4_image") && line.contains("script-ch40.rpy")),
@@ -5172,8 +5172,8 @@ label act4_probe:
     return
 """.formatted(restartCall), StandardCharsets.UTF_8);
             List<String> restartLog = new ArrayList<>();
-            VnSession session = new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                    Files.createTempDirectory("doki-fresh-restart-init-data"), null,
+            VnSession session = new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                    Files.createTempDirectory("doki-fresh-restart-init-data"),
                     new NullAudioBackend(), () -> {}, restartLog::add);
             session.newGame();
             check(session.mode() == VnSession.Mode.GAME

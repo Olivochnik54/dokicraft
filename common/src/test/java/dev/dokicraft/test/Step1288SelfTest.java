@@ -164,8 +164,8 @@ label start:
         Path install = Files.createTempDirectory("s1288");
         Path game = Files.createDirectories(install.resolve("game/images")).getParent();
         Files.writeString(game.resolve("script.rpy"), source);
-        return new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                Files.createTempDirectory("s1288-data"), null, new NullAudioBackend(), () -> {}, x -> {});
+        return new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                Files.createTempDirectory("s1288-data"), new NullAudioBackend(), () -> {}, x -> {});
     }
 
     static void introReplayAndWaits() throws Exception {

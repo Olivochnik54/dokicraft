@@ -50,7 +50,7 @@ public final class ResourceIndexReport {
 
     public static void main(String[] args) throws IOException {
         if (args.length < 1) { System.err.println("usage: ResourceIndexReport <install dir or game dir> [out.txt]"); System.exit(2); }
-        DDLCResourceLoader.Result r = DDLCResourceLoader.open(Paths.get(args[0]), null, null);
+        DDLCResourceLoader.Result r = DDLCResourceLoader.open(Paths.get(args[0]), null);
         r.notes().forEach(System.err::println);
         String report = build(r.provider());
         if (args.length > 1) Files.writeString(Paths.get(args[1]), report, StandardCharsets.UTF_8); else System.out.println(report);

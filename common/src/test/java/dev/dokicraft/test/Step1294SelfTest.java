@@ -22,8 +22,8 @@ public final class Step1294SelfTest {
         Path install = Files.createTempDirectory("s1294");
         Path game = Files.createDirectories(install.resolve("game/images")).getParent();
         Files.writeString(game.resolve("script.rpy"), source);
-        return new VnSession(new DokiConfig(install.toString(), "", "start", 1280, 720),
-                Files.createTempDirectory("s1294-data"), null, new NullAudioBackend(), () -> { }, x -> { });
+        return new VnSession(new DokiConfig(install.toString(), "start", 1280, 720),
+                Files.createTempDirectory("s1294-data"), new NullAudioBackend(), () -> { }, x -> { });
     }
     private static Object field(Object o, String name) throws Exception {
         Field f = o.getClass().getDeclaredField(name);
