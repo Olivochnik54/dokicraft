@@ -169,6 +169,36 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
 
     @Override public void fill(int x1, int y1, int x2, int y2, int argb) { g.fill(x1, y1, x2, y2, argb); }
 
+    @Override public void clip(int x0, int y0, int x1, int y1) { g.enableScissor(x0, y0, x1, y1); }
+
+    @Override public void unclip() { g.disableScissor(); }
+
+    private static final Object INVERT_PIPELINE = findInvertPipeline();
+
+    private static Object findInvertPipeline() {
+        try {
+            return Class.forName("net.minecraft.client.renderer.RenderPipelines").getField("GUI_INVERT").get(null);
+        } catch (ReflectiveOperationException | LinkageError e) {
+            return null;
+        }
+    }
+
+    @Override public void invert(int x0, int y0, int x1, int y1) {
+        if (INVERT_PIPELINE == null) return;
+        try {
+            for (java.lang.reflect.Method method : g.getClass().getMethods()) {
+                if (!method.getName().equals("fill")) continue;
+                Class<?>[] types = method.getParameterTypes();
+                if (types.length != 6 || !types[0].isInstance(INVERT_PIPELINE)
+                        || !java.util.Arrays.stream(types, 1, 6).allMatch(type -> type == int.class)) continue;
+                method.invoke(g, INVERT_PIPELINE, x0, y0, x1, y1, -1);
+                return;
+            }
+        } catch (ReflectiveOperationException | IllegalArgumentException e) {
+            return;
+        }
+    }
+
     @Override public boolean image(String key, float x, float y, float width, float height, float alpha) {
         if (alpha <= 0f) return true;
         return drawEntry(tex.get(key), x, y, width, height, Math.min(1f, alpha));

@@ -20,6 +20,7 @@ public final class DDLCMenu {
         default void returnToMinecraft() { }
         default void history() { }
         default boolean interceptSave() { return false; }
+        default boolean openHelp() { return false; }
         default boolean isFullscreen() { return false; }
         default void setFullscreen(boolean fullscreen) { }
     }
@@ -165,7 +166,7 @@ public final class DDLCMenu {
             logoImpactPlayed = false;
         }
     }
-    private void go(Screen s) { if (s == Screen.SAVE && listener.interceptSave()) return; history.push(screen); focusHistory.push(focus); screen = s; focus = 0; }
+    private void go(Screen s) { if (s == Screen.HELP && listener.openHelp()) return; history.push(screen); focusHistory.push(focus); screen = s; focus = 0; }
     public void openSubscreen(Screen s) {
         if (s == null || s == Screen.MAIN || s == Screen.PAUSE) return;
         go(s);

@@ -307,7 +307,8 @@ final class Builtins {
         });
         v.registerFunction("ImageDissolve", (a, k) -> {
             if (a.size() < 2) throw new RenPyException("ImageDissolve expects a control image and duration");
-            return TransitionSpec.dissolve(Py.dbl(a.get(1)));
+            TransitionSpec spec = TransitionSpec.dissolve(Py.dbl(a.get(1)));
+            return String.valueOf(a.get(0)).contains("wipeleft") ? spec.wiping() : spec;
         });
         v.registerValue("dissolve_scene_full", TransitionSpec.dissolve(1.0));
 

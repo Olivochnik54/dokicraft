@@ -123,6 +123,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         Path ddlc = cfg.ddlcPath() == null || cfg.ddlcPath().isBlank() ? null : Paths.get(cfg.ddlcPath());
         DDLCResourceLoader.Result rr = DDLCResourceLoader.open(ddlc, SampleAssets.provider());
         prepareDebugDir(dataDir);
+        helpGameDir = rr.gameDir();
         releaseSetupRequired = requireLocalRpa && !rr.validRpaFound();
         ddlcFound = rr.validRpaFound();
         ddlcFoundPath = rr.gameDir() == null ? "" : rr.gameDir().toString();
@@ -991,7 +992,89 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         return values;
     }
 
+    private final ScreenFx screenFx = new ScreenFx();
+    private double bloodMenuTime;
+    private double ghostQuitTime;
+    private double cursorClock;
+
+    private static double argument(List<Object> positional, Map<String, Object> named, int index, String key,
+                                   double fallback) {
+        Object value = named.containsKey(key) ? named.get(key)
+                : positional.size() > index ? positional.get(index) : null;
+        return value == null ? fallback : Py.dbl(value);
+    }
+
+    private void registerScreenEffects() {
+        vars.registerFunction("renpy.show_screen", (a, k) -> {
+            String name = a.isEmpty() ? "" : String.valueOf(a.get(0));
+            switch (name) {
+                case "tear" -> screenFx.tear((int) argument(a, k, 1, "number", 10),
+                        argument(a, k, 2, "offtimeMult", 1), argument(a, k, 3, "ontimeMult", 1),
+                        (int) argument(a, k, 4, "offsetMin", 0), (int) argument(a, k, 5, "offsetMax", 50));
+                case "invert" -> screenFx.invert(argument(a, k, 1, "length", 0.15), argument(a, k, 2, "delay", 0));
+                case "fake_skip_indicator" -> screenFx.fakeSkip(true);
+                default -> log.accept("[screen] '" + name + "' is not implemented");
+            }
+            return null;
+        });
+    }
+
+    private void clearScreenEffects() {
+        eyesTime = -1.0;
+        if (screenFx.inverting()) {
+            audio.unpause("music", 0);
+            audio.stop("sound", 0);
+        }
+        screenFx.clear();
+        bloodMenuTime = 0;
+    }
+
+    private void updateScreenEffects(double dt) {
+        cursorClock += dt;
+        bloodMenuTime = Math.max(0, bloodMenuTime - dt);
+        ScreenFx.Cue cue = screenFx.update(dt);
+        if (cue == ScreenFx.Cue.INVERT_START) {
+            audio.pause("music", 0);
+            if (resources.exists("sfx/glitch1.ogg")) audio.play("sound", "sfx/glitch1.ogg", 0, false, false);
+        } else if (cue == ScreenFx.Cue.INVERT_END) {
+            audio.stop("sound", 0);
+            audio.unpause("music", 0);
+        }
+        if (ghostQuitTime > 0) {
+            ghostQuitTime -= dt;
+            if (ghostQuitTime <= 0) finishQuit();
+        }
+    }
+
+    private void rollBloodMenu() {
+        if (numberValue(vars.persistent.map.get("playthrough"), 0L) != 2L
+                || Py.truthy(vars.persistent.map.get("menu_bg_m")) || vars.random().nextInt(50) != 0) return;
+        vars.persistent.map.put("menu_bg_m", Boolean.TRUE);
+        bloodMenuTime = 0.3;
+        persist();
+    }
+
+    private void drawFullImage(RenderBackend b, String path, float x, float y, float width, float height) {
+        if (resources.exists(path))
+            b.image(path, stage.x(x), stage.y(y), width * stage.scale(), height * stage.scale(), 1f);
+    }
+
+    private void drawCustomCursor(RenderBackend b) {
+        if (!(vars.config.map.get("mouse") instanceof Map<?, ?> mouse)
+                || !(mouse.get("default") instanceof List<?> frames) || frames.isEmpty()) return;
+        if (!(frames.get((int) (cursorClock * 20) % frames.size()) instanceof List<?> frame) || frame.size() < 3) return;
+        String path = String.valueOf(frame.get(0));
+        int[] size = b.imageSize(path);
+        if (size == null) return;
+        drawFullImage(b, path, (float) (mouseVirtualX - Py.dbl(frame.get(1))),
+                (float) (mouseVirtualY - Py.dbl(frame.get(2))), size[0], size[1]);
+    }
+
     private void hideRenPyDisplayable(String function, List<Object> positional, Map<String, Object> named) {
+        String screen = positional.isEmpty() ? "" : String.valueOf(positional.get(0));
+        if (screen.equals("tear")) { screenFx.stopTear(); return; }
+        if (screen.equals("fake_skip_indicator")) { screenFx.fakeSkip(false); return; }
+        if (screen.equals("invert")) { clearScreenEffects(); return; }
         Object[] values = bindRenPyAudioArgs(function, positional, named,
                 new String[]{"name", "layer"}, new Object[]{null, null}, 1);
         String tag = renPyImageTag(values[0]);
@@ -1591,6 +1674,16 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         vars.registerValue("renpy.config", vars.config);
         vars.registerValue("renpy.persistent", vars.persistent);
         vars.registerValue("renpy.windows", windows);
+        vars.registerValue("renpy.game.preferences", new dev.dokicraft.renpy.PyObject() {
+            @Override public Object getAttr(String name) {
+                return name.equals("fullscreen") ? (Object) isFullscreen() : vars.vars.get("_preferences." + name);
+            }
+            @Override public void setAttr(String name, Object value) {
+                if (name.equals("fullscreen")) setFullscreen(Py.truthy(value));
+                else vars.vars.put("_preferences." + name, value);
+            }
+        });
+        registerScreenEffects();
         vars.registerValue("renpy.linux", linux);
         vars.registerValue("renpy.macintosh", macintosh);
         vars.registerValue("renpy.android", Boolean.FALSE);
@@ -1999,6 +2092,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     }
 
     public void newGame() {
+        clearScreenEffects();
         restoreSayStyle(false);
         if (interp == null) { menu.setStatus("Cannot start: " + loadError); return; }
         if (needsPlayerName()) { nameBuffer = new StringBuilder(); modalLayout = null; return; }
@@ -2057,6 +2151,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     }
 
     private void restartFromScript(RenPyRestartSignal restart) {
+        clearScreenEffects();
         if (numberValue(vars.persistent.map.get("playthrough"), 0L) >= 4L
                 && vars.persistent.map.get("autoload") instanceof String route
                 && (route.startsWith("ch30_") || route.startsWith("yuri_kill"))) {
@@ -2394,6 +2489,11 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             return;
         }
         audio.tick(dt);
+        updateScreenEffects(dt);
+        if (eyesTime >= 0) {
+            updatePoemEyes(dt);
+            return;
+        }
         if (menu.screen() != lastScreen) { slotCache.clear(); lastScreen = menu.screen(); refreshConfiguredFonts(); }
         long currentPlaythrough = numberValue(vars.persistent.map.get("playthrough"), 0L);
         menu.setActTwo(currentPlaythrough == 1L);
@@ -2425,18 +2525,27 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                         if (poemGame.phase() == DDLCWordGame.Phase.INTRO)
                             renderModal(b, stage, POEM_INTRO_MESSAGE, List.of("OK"), 0);
                     }
-                    else if ((choosing || sceneMgr.windowVisible()) && !interfaceHidden)
+                    else if ((choosing || sceneMgr.windowVisible()) && !interfaceHidden && !screenFx.windowsHidden())
                         dialogue.render(b, sceneMgr.layerStage("screens", stage), resources);
                     if (!choosing) charRenderer.renderAboveUi(b, stage, sceneMgr.scene);
                     bgRenderer.renderFront(b, stage, sceneMgr.scene, charRenderer);
+                    if (screenFx.tearing()) screenFx.drawTear(b, master, torn -> {
+                        bgRenderer.render(b, torn, sceneMgr.scene);
+                        charRenderer.renderBeforeUi(b, torn, sceneMgr.scene, currentSpeakerImageTag(), 0);
+                        bgRenderer.renderFront(b, torn, sceneMgr.scene, charRenderer);
+                    });
+                    screenFx.drawInvert(b, stage);
                 }
                 if (current instanceof Interaction.CallScreen callScreen)
                     renderCallScreen(b, stage, callScreen);
-                if (mode == Mode.GAME_MENU) menu.render(b, stage);
+                if (mode == Mode.GAME_MENU) {
+                    menu.render(b, stage);
+                    if (bloodMenuTime > 0) drawFullImage(b, "gui/menu_bg_m.png", 0, 0, 1280, 720);
+                }
             }
         }
         if (historyOpen) historyRenderer.render(b, stage, resources, historyEntries());
-        else if (quickMenuVisible() && !interfaceHidden) renderQuickMenu(b, stage);
+        else if (quickMenuVisible() && !interfaceHidden && !screenFx.windowsHidden()) renderQuickMenu(b, stage);
         if (mode == Mode.GAME) renderLetterbox(b);
         if (mode == Mode.GAME && isActThree()) logCosmosFlash();
         String canvas = b.width() + "x" + b.height();
@@ -2444,10 +2553,17 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             loggedCanvas = canvas;
             log.accept("[display] GUI canvas " + canvas + ", scale " + stage.scale() + ", bars " + stage.ox() + "," + stage.oy());
         }
-        if (skipping && mode == Mode.GAME)
+        if ((skipping || screenFx.fakeSkip()) && mode == Mode.GAME)
             Draw.text(b, stage, "Skipping ▸▸▸", 16f, 14f, 20f, 0xFFFFFFFF, false, false, true);
         if (confirmOpen()) renderModal(b, stage, confirmMessage, dialogOnly ? List.of("OK") : List.of("Yes", "No"), confirmFocus);
         if (textInputActive()) renderModal(b, stage, "Please enter your name\n\n" + typedName() + "_", List.of("OK"), -1);
+        if (ghostQuitTime > 0) {
+            Draw.rect(b, stage, 0, 0, stage.vw(), stage.vh(), 0xFFFFFFFF);
+            int[] art = b.imageSize("gui/menu_art_m_ghost.png");
+            if (art != null) drawFullImage(b, "gui/menu_art_m_ghost.png", -100, -100, art[0] * 3.5f, art[1] * 3.5f);
+        }
+        if (eyesTime >= 0) drawPoemEyes(b);
+        drawCustomCursor(b);
     }
 
     private void renderQuickMenu(RenderBackend backend, Stage st) {
@@ -2458,20 +2574,13 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         for (int i = 0; i < QUICK_MENU_LABELS.length; i++) {
             boolean disabled = i == 1 && quickSkipDisabled();
             boolean hover = quickMenuHover == i && !disabled;
-            boolean enabled = i == 2 && autoMode;
-            int fill = disabled ? 0x66555555 : hover ? 0xFFE188BE : enabled ? 0xD0B65A82 : 0xAA4B3444;
-            int outline = disabled ? 0x55444444 : hover ? 0xFFE188BE : 0x55BB5599;
+            boolean enabled = i == 2 && autoMode || i == 1 && skipping;
+            int fill = disabled ? 0x66552222 : hover ? 0xFFFFCCCC : enabled ? 0xFFFFFFFF : 0xFF552222;
             float textWidth = Draw.widthWithFont(backend, st, font, QUICK_MENU_LABELS[i],
                     14f, false, false);
             float left = x + (QUICK_MENU_WIDTHS[i] - textWidth) * 0.5f;
-            if (hover) {
-                backend.textWithFont(font, QUICK_MENU_LABELS[i], st.x(left) - 0.8f,
-                        st.y(QUICK_MENU_Y), 14f * st.scale(), 0x66E188BE, false, false, false);
-                backend.textWithFont(font, QUICK_MENU_LABELS[i], st.x(left) + 0.8f,
-                        st.y(QUICK_MENU_Y), 14f * st.scale(), 0x66E188BE, false, false, false);
-            }
-            backend.textOutlinedWithFont(font, QUICK_MENU_LABELS[i], st.x(left), st.y(QUICK_MENU_Y),
-                    14f * st.scale(), fill, outline, false, false, 1f);
+            backend.textWithFont(font, QUICK_MENU_LABELS[i], st.x(left), st.y(QUICK_MENU_Y),
+                    14f * st.scale(), fill, false, false, false);
             x += QUICK_MENU_WIDTHS[i] + QUICK_MENU_GAP;
         }
     }
@@ -2516,8 +2625,17 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         return true;
     }
 
+    private Path helpGameDir;
+
+    @Override public boolean openHelp() {
+        Optional<Path> readme = HelpFile.find(helpGameDir);
+        if (readme.isEmpty()) return false;
+        HelpFile.open(readme.get(), log);
+        openDialog("The help file has been opened in your browser.", () -> { });
+        return true;
+    }
+
     private void openQuickMenuScreen(DDLCMenu.Screen screen) {
-        if (screen == DDLCMenu.Screen.SAVE && interceptSave()) return;
         if (mode == Mode.GAME) {
             skipping = false;
             mode = Mode.GAME_MENU;
@@ -3047,10 +3165,55 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         log.accept("[poem] Completed 20 selections; winner=" + winner + " (Sayori=" + s
                 + ", Natsuki=" + n + ", Yuri=" + y + ")");
         poemGame = null;
-            allowSkippingAfterPoem();
+        vars.vars.put("seen_eyes_this_chapter", Boolean.FALSE);
+        if (playthrough == 2L && vars.persistent.map.get("seen_eyes") == null && vars.random().nextInt(6) == 0) {
+            startPoemEyes(winner);
+            return;
+        }
+        finishPoemCall(winner);
+    }
+
+    private static final double EYES_FIRST = 1.2, EYES_STILL = 1.7, EYES_END = 2.95;
+    private double eyesTime = -1.0;
+    private String eyesWinner;
+
+    private void finishPoemCall(String winner) {
+        allowSkippingAfterPoem();
         sceneMgr.scene.commit();
         interp.returnFromNativeCall(winner);
         advance();
+    }
+
+    private void startPoemEyes(String winner) {
+        eyesWinner = winner;
+        eyesTime = 0.0;
+        skipping = false;
+        vars.vars.put("seen_eyes_this_chapter", Boolean.TRUE);
+        vars.persistent.map.put("seen_eyes", Boolean.TRUE);
+        persist();
+        audio.stop("music", 0);
+        if (resources.exists("sfx/eyes.ogg")) audio.play("sound", "sfx/eyes.ogg", 0, false, false);
+    }
+
+    private void updatePoemEyes(double dt) {
+        eyesTime += dt;
+        if (eyesTime < EYES_END) return;
+        eyesTime = -1.0;
+        audio.stop("sound", 0);
+        finishPoemCall(eyesWinner);
+    }
+
+    private void drawPoemEyes(RenderBackend b) {
+        Draw.rect(b, stage, 0, 0, stage.vw(), stage.vh(), 0xFF000000);
+        if (eyesTime >= EYES_FIRST && eyesTime < EYES_STILL) {
+            drawFullImage(b, "images/bg/eyes.png", 0, 0, 1280, 720);
+            return;
+        }
+        float y = 720f * (1f - (float) ((eyesTime % 0.5) / 0.5));
+        double cycle = eyesTime % 0.25;
+        float x = cycle >= 0.1 && cycle < 0.15 ? 20f : 0f;
+        drawFullImage(b, "images/bg/eyes.png", x, y, 1280, 720);
+        drawFullImage(b, "images/bg/eyes.png", x, y + 720f, 1280, 720);
     }
 
     private void allowSkippingAfterPoem() {
@@ -3243,7 +3406,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     }
 
     public void setSkipping(boolean s) {
-        if (s && finaleLocked()) s = false;
+        if (s && (finaleLocked() || eyesTime >= 0)) s = false;
         if (!s) {
             skipping = false;
             skipAccum = 0.0;
@@ -3296,7 +3459,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         if (onboardingActive) { onboardingScreen.setHover(onboardingScreen.buttonAt(stage.vx(x), stage.vy(y))); return; }
         if (releaseSetupRequired) return;
         if (historyOpen) {
-            if (stage.vx(x) <= 350f) menu.mouseMoved(stage, x, y);
+            menu.mouseMoved(stage, x, y);
             return;
         }
         quickMenuHover = quickMenuHit(x, y);
@@ -3312,12 +3475,12 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     }
     public void mouseDragged(float x, float y) {
         if (releaseSetupRequired) return;
-        if (historyOpen) { if (stage.vx(x) <= 350f) menu.mouseDragged(stage, x, y); return; }
+        if (historyOpen) { historyRenderer.drag(stage, y); menu.mouseDragged(stage, x, y); return; }
         if (mode == Mode.GAME && poemPage != null) poemReadingRenderer.mouseDragged(stage, x, y);
         else if (mode != Mode.GAME) menu.mouseMoved(stage, x, y);
     }
     public void mouseReleased() {
-        if (historyOpen) { menu.release(); return; }
+        if (historyOpen) { historyRenderer.release(); menu.release(); return; }
         if (mode == Mode.GAME && poemPage != null) poemReadingRenderer.mouseReleased();
         else if (mode != Mode.GAME) menu.release();
     }
@@ -3360,7 +3523,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             if (button == 0 && stage.vx(x) <= 350f) {
                 menu.press(stage, x, y);
                 if (menu.screen() != DDLCMenu.Screen.HISTORY) historyOpen = false;
-            }
+            } else if (button == 0) historyRenderer.press(stage, x, y);
             return;
         }
         if (button == 0) {
@@ -3513,6 +3676,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     }
 
     private void clickAdvance() {
+        if (eyesTime >= 0) return;
         if (finaleLocked()) {
             if (current instanceof Interaction.Say say && say.text().contains("{nw")) return;
             if (current instanceof Interaction.Pause pause && pause.seconds() > 0) return;
@@ -3534,6 +3698,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         skipping = false; historyOpen = false; mode = Mode.GAME_MENU;
         menu.setGameMenuContext(true);
         menu.show(DDLCMenu.Screen.SETTINGS);
+        rollBloodMenu();
     }
 
     @Override public void resume() { historyOpen = false; mode = Mode.GAME; menu.setGameMenuContext(false); }
@@ -3568,7 +3733,20 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         persist(); mode = Mode.MENU; menu.show(DDLCMenu.Screen.MAIN); audio.stopAll();
         dialogue.clear(); current = null; skipping = false; poemPage = null; startMenuMusic();
     }
-    @Override public void quit() { persist(); try { storage.saveSettings(settings); } catch (IOException ignored) { } host.quit(); }
+    @Override public void quit() {
+        if (ghostQuitTime <= 0 && Py.truthy(vars.persistent.map.get("ghost_menu"))
+                && resources.exists("gui/menu_art_m_ghost.png")) {
+            ghostQuitTime = 0.15;
+            return;
+        }
+        finishQuit();
+    }
+    private void finishQuit() {
+        ghostQuitTime = 0;
+        persist();
+        try { storage.saveSettings(settings); } catch (IOException ignored) { }
+        host.quit();
+    }
     @Override public void settingsChanged() { try { storage.saveSettings(settings); } catch (IOException e) { log.accept("Cannot save settings: " + e.getMessage()); } }
     @Override public boolean isFullscreen() { return host.isFullscreen(); }
     @Override public void setFullscreen(boolean fullscreen) { host.setFullscreen(fullscreen); }
@@ -3646,6 +3824,9 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     }
 
     private boolean isStaleActOneSave(DDLCStorage.SaveData d) {
+        if (interp.hasLabel("after_load") && d.vars().get("anticheat") instanceof Number held
+                && vars.persistent.map.get("anticheat") instanceof Number expected
+                && held.longValue() != expected.longValue()) return false;
         long now = numberValue(vars.persistent.map.get("playthrough"), 0L);
         if (now != 1L && now != 2L) return false;
         if (d.vars().get(SAVE_PLAYTHROUGH) instanceof Number saved) return saved.longValue() == 0L;
@@ -3694,6 +3875,8 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             if (d.music() != null && d.music().get("file") instanceof String f)
                 audio.play("music", f, 0, Boolean.TRUE.equals(d.music().get("loop")), false);
             interp.restore(new RenPyInterpreter.ExecState(d.nodeId(), d.stack()));
+            clearScreenEffects();
+            if (interp.hasLabel("after_load")) interp.callAfterRestore("after_load");
             vars.config.map.put("allow_skipping", Boolean.TRUE);
             mode = Mode.GAME; skipping = false;
             advance();

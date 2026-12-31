@@ -202,6 +202,9 @@ public final class DDLCSceneManager implements ScriptHost {
         aliases.put("y_cg2_bg", "images/cg/y_cg2_bg1.png");
 
         aliases.put("end_glitch1", "images/bg/end-glitch1.jpg");
+        aliases.put("noface1", "images/sayori/noface1.png");
+        aliases.put("noface2", "images/sayori/noface2.png");
+        aliases.putIfAbsent("bsod", "images/bg/bsod.png");
         aliases.put("credits_logo", "gui/logo.png");
         aliases.put("credits_ts", "images/menu/credits_temp1.png");
         aliases.put("final_message", "images/menu/credits_temp.png");
@@ -1224,6 +1227,11 @@ public final class DDLCSceneManager implements ScriptHost {
                 yield atl("ytile 3\nzoom 2.5\nparallel:\n    yoffset 720\n    linear 0.5 yoffset 0\n    repeat\n"
                         + shake + "parallel:\n" + fade);
             }
+            case "bg eyes_move" -> atl(topLeft + "xpos 0 ypos 0\nytile 2\nparallel:\n    yoffset 720\n"
+                    + "    linear 0.5 yoffset 0\n    repeat\nparallel:\n    0.1\n    xoffset 20\n    0.05\n"
+                    + "    xoffset 0\n    0.1\n    repeat\n");
+            case "noface1" -> atl(topLeft + "xpos 0 ypos 0\nxtile 10 ytile 10\n");
+            case "noface2" -> atl("xalign 0.95 yalign 0.47\n");
             case "splash_glitch" -> atl(topLeft + "xpos 0 ypos 0\nalpha 0.0\n0.5\nlinear 0.5 alpha 1.0\n2.5\nlinear 0.5 alpha 0.0\n"
                     + "alpha 0.0\nparallel:\n    xoffset 0 yoffset 0\n    linear 0.25 xoffset -100 yoffset -100\n    repeat\n"
                     + "parallel:\n    linear 0.5 alpha 1.0\nparallel:\n    ypos 0\n    1.0\n    easeout 1.0 ypos -500\n");
@@ -1264,6 +1272,13 @@ public final class DDLCSceneManager implements ScriptHost {
             String name = sprite.name == null ? "" : String.join(" ", sprite.name).toLowerCase(Locale.ROOT);
             if (sprite.tag.equals("splash_glitch") && age >= 4.0) {
                 String next = firstExistingPath("gui/menu_bg.png");
+                if (next != null && !next.equals(sprite.source.path())) sprite.source = ImageSource.file(next);
+            } else if (name.equals("poem_special5") && age >= 10.0 && !sprite.source.hasCues()) {
+                String next = firstExistingPath("images/poem_special/poem_special5b.png");
+                if (next != null && !next.equals(sprite.source.path())) sprite.source = ImageSource.file(next);
+            } else if (name.equals("noface1")) {
+                String next = firstExistingPath(new java.util.SplittableRandom((long) (scene.clock / 0.3))
+                        .nextBoolean() ? "images/sayori/noface1.png" : "images/sayori/noface1b.png");
                 if (next != null && !next.equals(sprite.source.path())) sprite.source = ImageSource.file(next);
             } else if (name.equals("monika g2")) {
                 int frame = 2 + new java.util.SplittableRandom((long) (scene.clock / 0.12)).nextInt(3);

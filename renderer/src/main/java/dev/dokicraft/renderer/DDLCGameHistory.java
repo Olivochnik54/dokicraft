@@ -10,84 +10,116 @@ import java.util.List;
 import java.util.Map;
 
 public final class DDLCGameHistory {
-    private static final float PANEL_X = 390f, PANEL_Y = 112f, PANEL_W = 810f, PANEL_H = 555f;
-    private static final float TRACK_X = 1178f, TRACK_Y = 142f, TRACK_H = 500f;
-    private static final int VISIBLE_ENTRIES = 12;
+    private static final float TOP = 130f, BOTTOM = 690f, VIEW = BOTTOM - TOP;
+    private static final float NAME_RIGHT = 470f, TEXT_X = 490f, TEXT_WIDTH = 740f;
+    private static final float NAME_SIZE = 28f, TEXT_SIZE = 24f, LINE = 29f, TEXT_DROP = 5f;
+    private static final float BAR_X = 1250f, BAR_WIDTH = 12f;
+    private static final int OUTLINE = 0xAA000000;
     private static final String REGULAR = "gui/font/aller_rg.ttf";
-    private static final String BOLD = "gui/font/aller_bd.ttf";
-    private int olderOffset;
 
-    public void openAtNewest() { olderOffset = 0; }
-    public int olderOffset() { return olderOffset; }
+    private record Row(float y, float x, String text, float size, int color) {}
 
-    public void scroll(double amount, List<?> entries) {
-        if (amount == 0 || entries == null) return;
-        int step = Math.max(1, (int) Math.ceil(Math.abs(amount) * 2.0));
-        if (amount > 0) olderOffset = Math.min(Math.max(0, entries.size() - 1), olderOffset + step);
-        else olderOffset = Math.max(0, olderOffset - step);
+    private final List<Row> rows = new ArrayList<>();
+    private Object builtFirst, builtLast;
+    private int builtCount = -1;
+    private float builtScale;
+    private float contentHeight;
+    private float fromBottom;
+    private float dragAnchor = Float.NaN;
+    private boolean draggingBar;
+
+    public void openAtNewest() {
+        fromBottom = 0f;
+        builtCount = -1;
+        release();
     }
 
-    public boolean contains(Stage stage, float x, float y) {
+    public void scroll(double amount, List<?> entries) { move((float) amount * 60f); }
+
+    private float maxScroll() { return Math.max(0f, contentHeight - VIEW); }
+
+    private void move(float delta) { fromBottom = Math.max(0f, Math.min(maxScroll(), fromBottom + delta)); }
+
+    public void press(Stage stage, float x, float y) {
         float vx = stage.vx(x), vy = stage.vy(y);
-        return vx >= PANEL_X && vx <= PANEL_X + PANEL_W && vy >= PANEL_Y && vy <= PANEL_Y + PANEL_H;
+        if (vy < TOP || vy > BOTTOM) return;
+        draggingBar = vx >= BAR_X - 6f;
+        dragAnchor = vy;
+        if (draggingBar) jumpTo(vy);
+    }
+
+    public void drag(Stage stage, float y) {
+        if (Float.isNaN(dragAnchor)) return;
+        float vy = stage.vy(y);
+        if (draggingBar) jumpTo(vy);
+        else move(vy - dragAnchor);
+        dragAnchor = vy;
+    }
+
+    public void release() {
+        dragAnchor = Float.NaN;
+        draggingBar = false;
+    }
+
+    private void jumpTo(float vy) {
+        float share = Math.max(0f, Math.min(1f, (vy - TOP) / VIEW));
+        fromBottom = maxScroll() * (1f - share);
     }
 
     public void render(RenderBackend backend, Stage stage, ResourceProvider resources, List<?> rawEntries) {
         List<?> entries = rawEntries == null ? List.of() : rawEntries;
-        Draw.box(backend, stage, PANEL_X, PANEL_Y, PANEL_W, PANEL_H,
-                0xDDFDF8FB, 0x88B85F88, 2f);
-        if (entries.isEmpty()) {
-            text(backend, stage, REGULAR, "No dialogue history yet", PANEL_X + 34, PANEL_Y + 38,
-                    20, 0xFF3B3039, false, 0xFF1A1A1A, 0.8f);
-            renderScrollbar(backend, stage, 0, 0, 0);
+        rebuild(backend, stage, entries);
+        float offset = maxScroll() - Math.min(fromBottom, maxScroll());
+        for (Row row : rows) {
+            float y = row.y() - offset;
+            if (y < 0f || y + LINE > VIEW + 4f) continue;
+            backend.textOutlinedWithFont(REGULAR, row.text(), stage.x(row.x()), stage.y(TOP + y),
+                    row.size() * stage.scale(), row.color(), OUTLINE, false, false, 1f, 2f * stage.scale());
+        }
+        if (maxScroll() > 0f) {
+            float thumb = Math.max(40f, VIEW * VIEW / contentHeight);
+            Draw.rect(backend, stage, BAR_X, TOP, BAR_WIDTH, VIEW, 0x66FFFFFF);
+            Draw.rect(backend, stage, BAR_X, TOP + (VIEW - thumb) * offset / maxScroll(), BAR_WIDTH, thumb,
+                    0xFFCC6699);
+        }
+    }
+
+    private float width(RenderBackend backend, Stage stage, String value, float size) {
+        return backend.textWidthWithFont(REGULAR, value, size * stage.scale(), false, false) / stage.scale();
+    }
+
+    private void rebuild(RenderBackend backend, Stage stage, List<?> entries) {
+        Object first = entries.isEmpty() ? null : entries.get(0);
+        Object last = entries.isEmpty() ? null : entries.get(entries.size() - 1);
+        if (entries.size() == builtCount && first == builtFirst && last == builtLast && stage.scale() == builtScale)
             return;
-        }
-
-        int end = Math.max(0, entries.size() - olderOffset);
-        int start = Math.max(0, end - VISIBLE_ENTRIES);
-        float y = PANEL_Y + 22f;
-        int rendered = 0;
-        for (int i = start; i < end; i++) {
-            Entry entry = read(entries.get(i));
+        builtCount = entries.size();
+        builtFirst = first;
+        builtLast = last;
+        builtScale = stage.scale();
+        rows.clear();
+        float y = 0f;
+        for (Object raw : entries) {
+            Entry entry = read(raw);
             if (entry == null) continue;
-            if (y > PANEL_Y + PANEL_H - 52f) break;
-            if (!entry.who().isBlank()) {
-                text(backend, stage, BOLD, entry.who(), PANEL_X + 30, y,
-                        18f, 0xFFFFFFFF, true, 0xFFBB5599, 1.07f);
+            if (!entry.who().isBlank())
+                rows.add(new Row(y, NAME_RIGHT - width(backend, stage, entry.who(), NAME_SIZE), entry.who(),
+                        NAME_SIZE, entry.whoColor() | 0xFF000000));
+            float textY = y + TEXT_DROP;
+            for (String line : wrap(backend, stage, entry.what(), TEXT_WIDTH, TEXT_SIZE)) {
+                rows.add(new Row(textY, TEXT_X, line, TEXT_SIZE, 0xFFFFFFFF));
+                textY += LINE;
             }
-            y += 24f;
-            List<String> lines = wrap(backend, stage, entry.what(), PANEL_W - 82f, 18f);
-            for (String line : lines) {
-                if (y > PANEL_Y + PANEL_H - 24f) break;
-                text(backend, stage, REGULAR, line, PANEL_X + 30, y,
-                        17f, 0xFFFFFFFF, false, 0xFF1A1A1A, 1.59f);
-                y += 21f;
-            }
-            y += 11f;
-            rendered++;
+            y = Math.max(y + LINE, textY);
         }
-        if (rendered == 0) {
-            text(backend, stage, REGULAR, "No readable history entries", PANEL_X + 30,
-                    PANEL_Y + 40, 18f, 0xFFFFFFFF, false, 0xFF1A1A1A, 1.69f);
+        if (entries.isEmpty()) {
+            String message = "The dialogue history is empty.";
+            rows.add(new Row(0f, 790f - width(backend, stage, message, NAME_SIZE) / 2f, message, NAME_SIZE,
+                    0xFFFFFFFF));
+            y = LINE;
         }
-        renderScrollbar(backend, stage, entries.size(), Math.max(0, entries.size() - VISIBLE_ENTRIES), olderOffset);
-    }
-
-    private static void renderScrollbar(RenderBackend backend, Stage stage, int count, int maxOffset, int olderOffset) {
-        Draw.rect(backend, stage, TRACK_X, TRACK_Y, 6f, TRACK_H, 0x448D6A7E);
-        float thumbH = count <= VISIBLE_ENTRIES ? TRACK_H
-                : Math.max(34f, TRACK_H * VISIBLE_ENTRIES / (float) Math.max(VISIBLE_ENTRIES, count));
-        float t = maxOffset <= 0 ? 0f : Math.max(0f, Math.min(1f, olderOffset / (float) maxOffset));
-        float travel = Math.max(0f, TRACK_H - thumbH);
-        Draw.box(backend, stage, TRACK_X - 1f, TRACK_Y + travel * t, 8f, thumbH,
-                0xCCB65A82, 0xFF985071, 1f);
-    }
-
-    private static void text(RenderBackend backend, Stage stage, String font, String value,
-                             float x, float y, float size, int fill, boolean bold,
-                             int outline, float thickness) {
-        backend.textOutlinedWithFont(font, value, stage.x(x), stage.y(y), size * stage.scale(),
-                fill, outline, bold, false, 1f, thickness * stage.scale());
+        contentHeight = y;
+        fromBottom = Math.min(fromBottom, maxScroll());
     }
 
     private record Entry(String who, String what, int whoColor) {}

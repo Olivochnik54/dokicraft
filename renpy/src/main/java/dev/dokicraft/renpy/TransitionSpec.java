@@ -3,7 +3,11 @@ package dev.dokicraft.renpy;
 import java.util.ArrayList;
 import java.util.List;
 
-public record TransitionSpec(String kind, double time, double hold, double timeIn, int argb) {
+public record TransitionSpec(String kind, double time, double hold, double timeIn, int argb, boolean wipe) {
+    public TransitionSpec(String kind, double time, double hold, double timeIn, int argb) {
+        this(kind, time, hold, timeIn, argb, false);
+    }
+    public TransitionSpec wiping() { return new TransitionSpec(kind, time, hold, timeIn, argb, true); }
     public static final TransitionSpec DISSOLVE = new TransitionSpec("dissolve", 0.5, 0, 0, 0xFF000000);
     public static final TransitionSpec FADE = new TransitionSpec("fade", 0.5, 0, 0.5, 0xFF000000);
 
@@ -64,7 +68,8 @@ public record TransitionSpec(String kind, double time, double hold, double timeI
                     if (transition.kind().equals("pause")) hold += transition.total();
                     else in += transition.total();
                 }
-                return fade(out, hold, in, solidColor);
+                TransitionSpec faded = fade(out, hold, in, solidColor);
+                return transitions.stream().anyMatch(TransitionSpec::wipe) ? faded.wiping() : faded;
             }
             if (firstSolid == 0 && Boolean.TRUE.equals(sequence.get(sequence.size() - 1))) {
                 for (int i = 0; i < lastSolid; i++) hold += transitions.get(i).total();

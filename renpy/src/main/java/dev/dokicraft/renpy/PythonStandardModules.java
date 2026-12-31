@@ -123,7 +123,8 @@ final class PythonStandardModules {
         });
 
         NamespaceObj subprocess = variables.registerInitModule("subprocess");
-        put(subprocess, "check_output", (a, k) -> "");
+        put(subprocess, "check_output",
+                (a, k) -> !a.isEmpty() && String.valueOf(a.get(0)).contains("wmic process") ? processList() : "");
         put(subprocess, "call", (a, k) -> 0L);
         variables.registerValue("process_list", new ArrayList<>());
 
@@ -132,6 +133,7 @@ final class PythonStandardModules {
         os.map.put("sep", java.io.File.separator); os.map.put("pathsep", java.io.File.pathSeparator);
         put(os, "getcwd", (a, k) -> { count("os.getcwd", a, k, 0); return System.getProperty("user.dir", "."); });
         put(os, "listdir", (a, k) -> { count("os.listdir", a, k, 1); return new ArrayList<>(); });
+        os.map.put("environ", new java.util.LinkedHashMap<Object, Object>(System.getenv()));
         NamespaceObj path = new NamespaceObj(false);
         os.map.put("path", path);
         variables.systemModuleMap().put("os.path", path);
@@ -196,6 +198,14 @@ final class PythonStandardModules {
     private static void binary(NamespaceObj module, String name, java.util.function.DoubleBinaryOperator function) {
         put(module, name, (a, k) -> { Object[] v = bind(name, a, k, new String[]{"x", "y"}, 2); return function.applyAsDouble(Py.dbl(v[0]), Py.dbl(v[1])); });
     }
+    private static String processList() {
+        StringBuilder names = new StringBuilder("Description\r\n");
+        ProcessHandle.allProcesses().forEach(process -> process.info().command().ifPresent(command ->
+                names.append(command.substring(Math.max(command.lastIndexOf('/'), command.lastIndexOf('\\')) + 1))
+                        .append("\r\n")));
+        return names.toString();
+    }
+
     private static void put(NamespaceObj module, String name, PyCallable callable) { module.registerReservedAttribute(name, callable); }
     private static void count(String name, List<Object> args, Map<String, Object> kwargs, int expected) {
         if (args.size() != expected || !kwargs.isEmpty()) throw new RenPyException("TypeError: " + name + "() takes " + expected + " positional arguments");

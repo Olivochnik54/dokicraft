@@ -7,7 +7,7 @@ import java.util.*;
 public final class SceneState {
     private enum Kind { ADD, REMOVE, REPLACE }
     private record Change(Kind kind, Sprite added, Sprite removed) {}
-    public record Overlay(int argb, double out, double hold, double in, double start) {
+    public record Overlay(int argb, double out, double hold, double in, double start, boolean wipe) {
         public float alpha(double clock) {
             double t = clock - start;
             if (t < out) return out <= 0 ? 1f : (float) (t / out);
@@ -101,7 +101,7 @@ public final class SceneState {
         double T = t.time(), total = t.total();
         if (t.kind().equals("pause")) { commit(); return total; }
         if (t.kind().equals("fade") && changes.isEmpty()) {
-            ghosts.clear(); overlay = new Overlay(t.argb(), T, t.hold(), t.timeIn(), clock);
+            ghosts.clear(); overlay = new Overlay(t.argb(), T, t.hold(), t.timeIn(), clock, t.wipe());
             return total;
         }
         if (changes.isEmpty()) { commit(); return 0; }
@@ -112,7 +112,11 @@ public final class SceneState {
             switch (t.kind()) {
                 case "fade" -> {
                     if (n != null) n.anim = new Sprite.Anim(0, 1, 0, 0, T + t.hold(), 0.0001, clock);
-                    if (o != null) { o.anim = new Sprite.Anim(1, 0, 0, 0, T, 0.0001, clock); ghosts.add(o); }
+                    if (o != null) {
+                        o.anim = t.wipe() ? new Sprite.Anim(1, 1, 0, 0, 0, T, clock)
+                                : new Sprite.Anim(1, 0, 0, 0, T, 0.0001, clock);
+                        ghosts.add(o);
+                    }
                 }
                 case "moveinleft", "moveinright" -> {
                     float dir = t.kind().endsWith("left") ? -1f : 1f;
@@ -136,7 +140,7 @@ public final class SceneState {
                 }
             }
         }
-        if (t.kind().equals("fade")) overlay = new Overlay(t.argb(), T, t.hold(), t.timeIn(), clock);
+        if (t.kind().equals("fade")) overlay = new Overlay(t.argb(), T, t.hold(), t.timeIn(), clock, t.wipe());
         changes.clear();
         return total;
     }

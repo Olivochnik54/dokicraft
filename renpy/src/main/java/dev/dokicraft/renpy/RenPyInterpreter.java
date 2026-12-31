@@ -234,6 +234,12 @@ public final class RenPyInterpreter {
 
     public record ExecState(int nodeId, List<Integer> returnStack) {}
 
+    public void callAfterRestore(String label) {
+        returnStack.push(current == null ? -1 : current.id);
+        labelReturnStack.push(currentLabelName == null ? "" : currentLabelName);
+        jumpTo(label);
+    }
+
     public ExecState state() {
         if (lastInteractionId < 0) throw new IllegalStateException("No interaction yet");
         return new ExecState(lastInteractionId, new ArrayList<>(returnStack));

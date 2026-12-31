@@ -246,9 +246,7 @@ public final class RenPyParser {
                 case "show" -> {
                     ts.next();
                     if (ts.acceptName("screen")) {
-                        script.warnings.add(file + ":" + l.no + ": show screen is deferred (Ren'Py screen renderer is not implemented)");
-                        while (!ts.atEnd()) ts.next();
-                        out.add(script.add(new Node.Pass(), file, l.no));
+                        out.add(screenEffect("show_screen", ts, l, file));
                         break;
                     }
                     if (ts.acceptName("layer")) {
@@ -306,9 +304,7 @@ public final class RenPyParser {
                 case "hide" -> {
                     ts.next();
                     if (ts.acceptName("screen")) {
-                        script.warnings.add(file + ":" + l.no + ": hide screen is deferred (Ren'Py screen renderer is not implemented)");
-                        while (!ts.atEnd()) ts.next();
-                        out.add(script.add(new Node.Pass(), file, l.no));
+                        out.add(screenEffect("hide_screen", ts, l, file));
                         break;
                     }
                     Node.Hide h = script.add(new Node.Hide(), file, l.no);
@@ -468,6 +464,24 @@ public final class RenPyParser {
         }
         if (m.choices.isEmpty()) throw new RenPyException(file, l.no, "menu without choices");
         return m;
+    }
+
+    private static final java.util.Set<String> SCREEN_EFFECTS =
+            java.util.Set.of("tear", "invert", "fake_skip_indicator");
+
+    private Node screenEffect(String function, TokStream ts, LineReader.Line l, String file) {
+        String name = ts.atEnd() ? "" : ts.expectName();
+        while (!ts.atEnd()) ts.next();
+        if (!SCREEN_EFFECTS.contains(name)) {
+            script.warnings.add(file + ":" + l.no + ": screen '" + name + "' is not implemented");
+            return script.add(new Node.Pass(), file, l.no);
+        }
+        String inner = function.equals("show_screen")
+                ? callArguments(l.text).replaceAll(",\\s*srf\\s*$", "") : "";
+        Node.Python call = script.add(new Node.Python(), file, l.no);
+        call.body = PyParser.parseBlock(LineReader.read("renpy." + function + "(\"" + name + "\""
+                + (inner.isBlank() ? "" : ", " + inner) + ")", file), file);
+        return call;
     }
 
     private static String callArguments(String line) {

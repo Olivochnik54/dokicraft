@@ -128,9 +128,50 @@ public final class DDLCCharacterRenderer {
         }
 
         SceneState.Overlay ov = scene.overlay();
-        if (ov != null) {
+        if (ov != null && ov.wipe()) wipeLeft(b, st, ov, scene.clock);
+        else if (ov != null) {
             float a = ov.alpha(scene.clock);
             if (a > 0) Draw.rect(b, st, 0, 0, st.vw(), st.vh(), Draw.withAlpha(ov.argb(), a));
+        }
+    }
+
+    private static final int WIPE_STRIPS = 24;
+    private static final float[] VEIN_X = {-5f, 5f, 0f, 5f, -5f, 0f, -5f};
+    private static final double[] VEIN_SECONDS = {2.0, 1.0, 1.0, 2.0, 1.0, 1.0};
+
+    private static float veinDrift(double age) {
+        double at = age % 8.0;
+        for (int i = 0; i < VEIN_SECONDS.length; i++) {
+            if (at < VEIN_SECONDS[i]) {
+                double eased = 0.5 - Math.cos(Math.PI * at / VEIN_SECONDS[i]) / 2.0;
+                return (float) (VEIN_X[i] + (VEIN_X[i + 1] - VEIN_X[i]) * eased);
+            }
+            at -= VEIN_SECONDS[i];
+        }
+        return VEIN_X[0];
+    }
+
+    private static void wipeLeft(RenderBackend b, Stage st, SceneState.Overlay ov, double clock) {
+        double t = clock - ov.start();
+        float width = st.vw(), ramp = width / 4f, strip = ramp / WIPE_STRIPS;
+        boolean covering = t < ov.out();
+        double progress = covering ? t / Math.max(0.001, ov.out())
+                : (t - ov.out() - ov.hold()) / Math.max(0.001, ov.in());
+        if (!covering && progress <= 0) {
+            Draw.rect(b, st, 0, 0, width, st.vh(), ov.argb());
+            return;
+        }
+        float travel = (float) Math.max(0.0, Math.min(1.0, progress)) * (width + ramp);
+        float edge = covering ? width - travel : width + ramp - travel - ramp;
+        float solidFrom = covering ? edge + ramp : 0f;
+        float solidTo = covering ? width : edge;
+        if (solidTo > Math.max(0f, solidFrom))
+            Draw.rect(b, st, Math.max(0f, solidFrom), 0, solidTo - Math.max(0f, solidFrom), st.vh(), ov.argb());
+        for (int i = 0; i < WIPE_STRIPS; i++) {
+            float x = edge + i * strip, from = Math.max(0f, x), to = Math.min(width, x + strip);
+            if (to <= from) continue;
+            float level = (i + 0.5f) / WIPE_STRIPS;
+            Draw.rect(b, st, from, 0, to - from, st.vh(), Draw.withAlpha(ov.argb(), covering ? level : 1f - level));
         }
     }
 
@@ -225,8 +266,11 @@ public final class DDLCCharacterRenderer {
         float x = p.x() + s.dx(clock) * st.vw();
         if (path != null && (s.tag.equals("veins") || s.tag.equals("vignette"))) {
             float fade = s.tag.equals("veins") ? (float) Math.max(0.0, Math.min(1.0, (clock - s.atlStart) / 1.5)) : 1f;
-            b.imageTransformed(path, st.x(0f), st.y(0f), st.vw() * st.scale(), st.vh() * st.scale(),
-                    alpha * fade, 0f, 1, 1, p.additive());
+            boolean veins = s.tag.equals("veins");
+            float zoom = veins ? 1.10f : 1f;
+            float drift = veins ? veinDrift(Math.max(0.0, clock - s.atlStart)) - 0.05f * st.vw() * zoom : 0f;
+            b.imageTransformed(path, st.x(drift), st.y(0f), st.vw() * zoom * st.scale(),
+                    st.vh() * zoom * st.scale(), alpha * fade, 0f, 1, 1, p.additive());
             return;
         }
         if (credits && path != null && s.tag.endsWith("_sticker")) {

@@ -17,6 +17,9 @@ public interface RenderBackend {
                                  float x, float y, float w, float h) {
         return false;
     }
+    default void clip(int x0, int y0, int x1, int y1) {}
+    default void unclip() {}
+    default void invert(int x0, int y0, int x1, int y1) {}
     default boolean imageMirrored(String key, float x, float y, float w, float h, float alpha) {
         return image(key, x, y, w, h, alpha);
     }
