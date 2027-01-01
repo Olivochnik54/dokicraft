@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
-final class PythonStandardModules {
+public final class PythonStandardModules {
     private PythonStandardModules() {}
 
     public static final String DEFAULT_NONUNICODE = "░▒▓█▙▚▞▛▜▝▗▖▘■□▪▫◆◇※۞";
@@ -198,12 +198,33 @@ final class PythonStandardModules {
     private static void binary(NamespaceObj module, String name, java.util.function.DoubleBinaryOperator function) {
         put(module, name, (a, k) -> { Object[] v = bind(name, a, k, new String[]{"x", "y"}, 2); return function.applyAsDouble(Py.dbl(v[0]), Py.dbl(v[1])); });
     }
-    private static String processList() {
+    public static String processList() {
         StringBuilder names = new StringBuilder("Description\r\n");
+        if (System.getProperty("os.name", "").toLowerCase().contains("win")) appendTasklist(names);
         ProcessHandle.allProcesses().forEach(process -> process.info().command().ifPresent(command ->
                 names.append(command.substring(Math.max(command.lastIndexOf('/'), command.lastIndexOf('\\')) + 1))
                         .append("\r\n")));
         return names.toString();
+    }
+
+    private static void appendTasklist(StringBuilder names) {
+        String root = System.getenv("SystemRoot");
+        java.io.File output = null;
+        try {
+            output = java.io.File.createTempFile("dokicraft-tasks", ".csv");
+            Process process = new ProcessBuilder(root == null ? "tasklist" : root + "\\System32\\tasklist.exe",
+                    "/fo", "csv", "/nh").redirectErrorStream(true).redirectOutput(output).start();
+            if (!process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) process.destroyForcibly();
+            for (String line : java.nio.file.Files.readAllLines(output.toPath(), java.nio.charset.StandardCharsets.ISO_8859_1)) {
+                int end = line.startsWith("\"") ? line.indexOf('"', 1) : -1;
+                if (end > 1) names.append(line, 1, end).append("\r\n");
+            }
+        } catch (java.io.IOException ignored) {
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        } finally {
+            if (output != null) output.delete();
+        }
     }
 
     private static void put(NamespaceObj module, String name, PyCallable callable) { module.registerReservedAttribute(name, callable); }

@@ -65,6 +65,7 @@ public final class DDLCPoemReadingRenderer {
 
         String safeBody = body == null ? "" : body.replace("\r\n", "\n").replace('\r', '\n');
         float fontSize = 30f;
+        fontSize = fitUnbrokenLines(backend, stage, authorFont, safeBody, fontSize);
         List<String> lines = wrap(backend, stage, authorFont, safeBody, fontSize);
         float lineHeight = fontSize * 1.34f;
         float totalHeight = Math.max(0f, lines.size() * lineHeight - BODY_HEIGHT);
@@ -150,6 +151,19 @@ public final class DDLCPoemReadingRenderer {
         return font == null || font.isBlank()
                 ? Draw.width(backend, stage, text, size, false, false)
                 : Draw.widthWithFont(backend, stage, font, text, size, false, false);
+    }
+
+    private static float fitUnbrokenLines(RenderBackend backend, Stage stage, String font,
+                                          String text, float size) {
+        float widest = 0f;
+        for (String paragraph : text.split("\n", -1)) {
+            String line = paragraph.strip();
+            if (line.length() < 16 || line.chars().anyMatch(Character::isWhitespace)) continue;
+            float width = measure(backend, stage, font, line, size);
+            if (width <= TEXT_WIDTH * 1.4f) widest = Math.max(widest, width);
+        }
+        if (widest <= TEXT_WIDTH) return size;
+        return size * TEXT_WIDTH / widest * 0.98f;
     }
 
     private static List<String> wrap(RenderBackend backend, Stage stage, String font,

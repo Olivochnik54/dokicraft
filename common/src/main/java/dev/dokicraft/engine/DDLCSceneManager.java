@@ -262,6 +262,9 @@ public final class DDLCSceneManager implements ScriptHost {
         aliases.put("m_cg_glitch2", "images/cg/monika/monika_glitch2.png");
         aliases.put("m_cg_glitch3", "images/cg/monika/monika_glitch3.png");
         aliases.put("m_cg_glitch4", "images/cg/monika/monika_glitch4.png");
+        aliases.put("bsod_1", "images/bg/bsod.png");
+        aliases.put("paper_glitch2", "images/bg/poem-glitch2.png");
+        for (int i = 2; i <= 4; i++) aliases.put("end_glitch" + i, "images/bg/end-glitch" + i + ".jpg");
         aliases.put("m_cg1_bg", "images/cg/monika/monika_bg.png");
         aliases.put("m_cg1_bg_highlight", "images/cg/monika/monika_bg_highlight.png");
         aliases.put("m_cg1_room", "images/cg/monika/monika_room.png");
@@ -767,6 +770,8 @@ public final class DDLCSceneManager implements ScriptHost {
             if (images.get("noise") instanceof ImageValue.AnimatedFrames frames)
                 return new Resolved(List.of("noise"), frames);
         }
+        ImageValue animated = animatedBuiltin(exact);
+        if (animated != null) return new Resolved(List.of(exact), animated);
         Object act2 = act2Image(exact);
         if (act2 != null) return new Resolved(Arrays.asList(exact.split(" ")), act2);
         Object credits = creditsImage(exact);
@@ -945,7 +950,7 @@ public final class DDLCSceneManager implements ScriptHost {
     }
 
     private static boolean isHexColor(String value) {
-        return value != null && value.matches("#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?");
+        return value != null && value.matches("#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})");
     }
 
     private static boolean isCharacterDisplayable(String tag, String path) {
@@ -1103,7 +1108,8 @@ public final class DDLCSceneManager implements ScriptHost {
             List<ImageSource.Cue> cues = new ArrayList<>();
             for (ImageValue.Cue cue : timeline.cues()) {
                 ImageSource frame;
-                if (cue.image() instanceof String name) frame = ImageSource.file(resolvePath(name));
+                if (cue.image() instanceof String name) frame = isHexColor(name) ? ImageSource.solid(Py.parseColor(name))
+                        : ImageSource.file(resolvePath(name));
                 else frame = toSource(cue.image());
                 cues.add(new ImageSource.Cue(frame, cue.hold(), cue.fade()));
             }
@@ -1161,10 +1167,70 @@ public final class DDLCSceneManager implements ScriptHost {
         }
         if (raw instanceof ImageValue.Composite c) {
             List<ImageSource.Layer> layers = new ArrayList<>();
-            for (ImageValue.Layer l : c.layers()) layers.add(new ImageSource.Layer(l.x(), l.y(), resolvePath(l.path())));
+            for (ImageValue.Layer l : c.layers()) layers.add(new ImageSource.Layer(l.x(), l.y(), layerPath(l.path(), c.w(), c.h())));
             return ImageSource.composite(c.w(), c.h(), layers);
         }
         return ImageSource.file(resolvePath(raw instanceof ImageValue.File f ? f.path() : String.valueOf(raw)));
+    }
+
+    private String layerPath(String path, int width, int height) {
+        String name = path == null ? "" : path.trim().toLowerCase(Locale.ROOT);
+        if (matrixBaker != null) {
+            String baked = null;
+            int[] cluster = rectCluster(name);
+            if (isHexColor(name))
+                baked = matrixBaker.block(Math.max(1, width), Math.max(1, height), Py.parseColor(name), null);
+            else if (cluster != null)
+                baked = matrixBaker.block(cluster[1] / 10000 * 2 + cluster[2], cluster[1] % 10000 * 2 + cluster[3],
+                        0xFF000000, cluster);
+            else if (name.equals("bsod_2")) baked = matrixBaker.block(1280, 720, 0xFF000000, null);
+            if (baked != null) return baked;
+        }
+        return resolvePath(path);
+    }
+
+    private ImageValue animatedBuiltin(String name) {
+        if (name.equals("yuri glitch2")) {
+            String a = firstExistingPath("images/yuri/0a.png"), b = firstExistingPath("images/yuri/0b.png");
+            if (a == null || b == null) return null;
+            List<ImageValue.Cue> cues = new ArrayList<>(List.of(new ImageValue.Cue(a, 0.1, 0), new ImageValue.Cue(b, 0.5, 0),
+                    new ImageValue.Cue(a, 0.3, 0), new ImageValue.Cue(b, 0.3, 0)));
+            Object after = images.get("yuri 1");
+            if (after != null) cues.add(new ImageValue.Cue(after, 0.1, 0));
+            return new ImageValue.Cues(cues, false, Map.of());
+        }
+        if (name.equals("natsuki glitch1")) {
+            String glitch = firstExistingPath("images/natsuki/glitch1.png");
+            Object after = images.get("natsuki 4e");
+            if (glitch == null || after == null) return null;
+            return new ImageValue.Cues(List.of(new ImageValue.Cue(glitch, 0.75, 0), new ImageValue.Cue(after, 0.1, 0)),
+                    false, Map.of());
+        }
+        if (name.equals("paper_glitch")) {
+            String one = firstExistingPath("images/bg/poem-glitch1.png"), two = firstExistingPath("images/bg/poem-glitch2.png");
+            if (one == null || two == null) return null;
+            List<ImageValue.Cue> cues = new ArrayList<>();
+            for (int shift : new int[]{0, 20})
+                cues.add(new ImageValue.Cue(new ImageValue.Composite(1280, 720,
+                        List.of(new ImageValue.Layer(0, 0, one), new ImageValue.Layer(shift, 0, two))), 0.05, 0));
+            return new ImageValue.Cues(cues, true, Map.of());
+        }
+        if (name.equals("bsod_2") && matrixBaker != null)
+            return new ImageValue.File(matrixBaker.block(1280, 720, 0xFF000000, null));
+        if (name.equals("bsod")) {
+            String screen = firstExistingPath("images/bg/bsod.png");
+            if (screen == null || matrixBaker == null) return null;
+            List<ImageValue.Cue> cues = new ArrayList<>();
+            for (int top : new int[]{0, 250, 500, 750}) {
+                List<ImageValue.Layer> layers = new ArrayList<>();
+                layers.add(new ImageValue.Layer(0, 0, screen));
+                if (top < 720) layers.add(new ImageValue.Layer(0, top, "bsod_2"));
+                cues.add(new ImageValue.Cue(new ImageValue.Composite(1280, 720, layers),
+                        top == 0 ? 0.6 : top == 750 ? 1.0 : 0.1, 0));
+            }
+            return new ImageValue.Cues(cues, false, Map.of());
+        }
+        return null;
     }
 
     private String consoleTextContents() {
@@ -1202,6 +1268,9 @@ public final class DDLCSceneManager implements ScriptHost {
             case "n_moving_mouth" -> atl("xpos 615 ypos 305 xanchor 0.5 yanchor 0.5\n"
                     + "block:\n    ease 0.10 yzoom 0.2\n    0.02\n    ease 0.05 yzoom 1.0\n    ease 0.075 yzoom 0.2\n"
                     + "    0.05\n    ease 0.10 yzoom 1.0\n    repeat\n");
+            case "natsuki glitch1" -> atl("xzoom 1.25 yzoom 1.25\n"
+                    + "yoffset 300 xoffset 100 ytile 2\nlinear 0.15 yoffset 200\n".repeat(5)
+                    + "yoffset 0 xzoom 1.0 yzoom 1.0 xoffset 0 ytile 1\n");
             case "n_rects1" -> atl(topLeft + "xpos 899 ypos 350\n");
             case "n_rects2" -> atl(topLeft + "xpos 749 ypos 430\n");
             case "n_rects3" -> atl(topLeft + "xpos 764 ypos 490\n");
@@ -1234,8 +1303,9 @@ public final class DDLCSceneManager implements ScriptHost {
             case "noface2" -> atl("xalign 0.95 yalign 0.47\n");
             case "splash_glitch" -> atl(topLeft + "xpos 0 ypos 0\nalpha 0.0\n0.5\nlinear 0.5 alpha 1.0\n2.5\nlinear 0.5 alpha 0.0\n"
                     + "alpha 0.0\nparallel:\n    xoffset 0 yoffset 0\n    linear 0.25 xoffset -100 yoffset -100\n    repeat\n"
-                    + "parallel:\n    linear 0.5 alpha 1.0\nparallel:\n    ypos 0\n    1.0\n    easeout 1.0 ypos -500\n");
-            case "splash_glitch2" -> atl(topLeft + "xpos 0 ypos 0\nblock:\n    xoffset 0 yoffset 0\n"
+                    + "parallel:\n    linear 0.5 alpha 1.0\nparallel:\n    ypos 0\n    1.0\n    easeout 1.0 ypos -500\n"
+                    + "parallel:\n    xtile 2 ytile 2\n");
+            case "splash_glitch2" -> atl(topLeft + "xpos 0 ypos 0\nxtile 2 ytile 2\nblock:\n    xoffset 0 yoffset 0\n"
                     + "    linear 0.05 xoffset -100 yoffset -100\n    repeat\n");
             case "splash_glitch_m" -> atl(topLeft + "zoom 0.5\nxpos 0.5 ypos 0.5\n0.1\nparallel:\n    xpos 0.3 ypos 1.2\n"
                     + "    linear 0.08 ypos 0.1\n    repeat\nparallel:\n    0.5\n    alpha 0.0\n");
@@ -1546,6 +1616,8 @@ public final class DDLCSceneManager implements ScriptHost {
             warn("Colour-matrix image could not be baked; drawing nothing for this layer");
             return "derived/missing.png";
         }
+        if (path != null && isHexColor(path.trim()) && matrixBaker != null)
+            return matrixBaker.block(1280, 720, Py.parseColor(path.trim()), null);
         String alias = resolveTextureAlias(path);
         if (alias.matches("(images/)?cg/s_kill(_bg)?2?_zoom\\.png")) alias = alias.replace("_zoom.png", ".png");
         String existing = firstExistingPath(alias);
@@ -1562,6 +1634,17 @@ public final class DDLCSceneManager implements ScriptHost {
         String spaced = name.replaceAll("\\s+", " ");
         for (String candidate : new String[]{spaced, spaced.replace('-', '_'), spaced.replace('_', ' ')}) {
             Object registered = images.get(candidate);
+            if (registered instanceof ImageValue.Cues timeline) {
+                for (ImageValue.Cue cue : timeline.cues()) {
+                    Object frame = cue.image();
+                    String text = frame instanceof String t ? t : frame instanceof ImageValue.File f ? f.path() : null;
+                    if (text == null || text.equalsIgnoreCase(path)) continue;
+                    String existing = firstExistingPath(resolveTextureAlias(text));
+                    if (existing != null) return existing;
+                }
+            } else if (registered instanceof ImageValue.Solid solid && matrixBaker != null) {
+                return matrixBaker.block(1280, 720, solid.argb(), null);
+            }
             if (registered instanceof ImageValue.File file && !file.path().equalsIgnoreCase(path)) {
                 String existing = firstExistingPath(resolveTextureAlias(file.path()));
                 if (existing != null) return existing;

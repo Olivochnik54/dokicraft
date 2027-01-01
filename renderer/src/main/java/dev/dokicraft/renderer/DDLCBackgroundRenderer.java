@@ -240,7 +240,7 @@ public final class DDLCBackgroundRenderer {
     private static boolean isNativeSizeLayer(Sprite sprite) {
         String tag = sprite.tag.toLowerCase(java.util.Locale.ROOT);
         if (tag.equals("s_kill_early")) return false;
-        return tag.startsWith("s_kill") || tag.startsWith("glitch_color");
+        return tag.startsWith("s_kill") || tag.startsWith("glitch_color") || tag.startsWith("splash_glitch_");
     }
 
     private static boolean isEarlyEndingCg(Sprite sprite) {

@@ -41,6 +41,31 @@ final class ColorMatrixBaker {
         } catch (IOException e) { return null; }
     }
 
+    String block(int width, int height, int argb, int[] cluster) {
+        String id = width + "x" + height + "-" + Integer.toHexString(argb)
+                + (cluster == null ? "" : "-" + cluster[0] + "-" + cluster[1] + "-" + cluster[2] + "-" + cluster[3]);
+        String key = "derived/block/" + id + ".png";
+        if (bakedKeys.containsKey(key)) return key;
+        BufferedImage canvas = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = canvas.createGraphics();
+        g.setColor(new java.awt.Color(argb, true));
+        if (cluster == null) g.fillRect(0, 0, width, height);
+        else {
+            java.util.SplittableRandom random = new java.util.SplittableRandom(id.hashCode());
+            int areaW = cluster[1] / 10000, areaH = cluster[1] % 10000;
+            for (int i = 0; i < cluster[0]; i++)
+                g.fillRect(areaW + (int) ((random.nextDouble() - 0.5) * areaW * 2),
+                        areaH + (int) ((random.nextDouble() - 0.5) * areaH * 2), cluster[2], cluster[3]);
+        }
+        g.dispose();
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            if (!ImageIO.write(canvas, "png", out)) return null;
+            output.put(key, out.toByteArray());
+            bakedKeys.put(key, key);
+            return key;
+        } catch (IOException e) { return null; }
+    }
+
     private BufferedImage render(Object value, int depth) {
         if (depth > 8 || value == null) return null;
         if (value instanceof String path) return renderPath(path, depth);

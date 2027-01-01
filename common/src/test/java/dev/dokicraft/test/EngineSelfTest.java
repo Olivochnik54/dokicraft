@@ -4460,7 +4460,7 @@ label start:
         DDLCPoemScoring.Outcome stableTie = DDLCPoemScoring.calculate(30, 30, 30, 0, 1, null);
         eq(stableTie.winner(), "yuri", "chapter 1 score ties preserve DDLC's stable dictionary order");
         DDLCPoemScoring.Outcome chapterTwo = DDLCPoemScoring.calculate(100, 40, 41, 0, 2, "sayori");
-        eq(chapterTwo.winner(), "yuri", "chapter 2 uses the Natsuki-vs-Yuri comparison branch");
+        eq(chapterTwo.winner(), "sayori", "every Act 1 poem awards the highest of all three scores");
         check(!chapterTwo.routeBonusApplied(), "chapter 2 does not reapply the chapter 1 route bonus");
         DDLCPoemScoring.Outcome laterPlaythrough = DDLCPoemScoring.calculate(100, 40, 41, 1, 1, "sayori");
         eq(laterPlaythrough.winner(), "yuri", "later playthrough preserves its Natsuki-vs-Yuri branch");

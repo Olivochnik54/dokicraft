@@ -33,6 +33,7 @@ public final class DokiScreen extends Screen {
         backend.begin(g, this.font, this.width, this.height, session.menu().theme().font());
 
         session.render(backend, dt);
+        DokiRuntime.setNativeCursorHidden(session.customCursorVisible());
         session.mouseMoved(mouseX, mouseY);
         syncTextInput(session.textInputActive());
     }
@@ -123,6 +124,7 @@ public final class DokiScreen extends Screen {
     }
 
     @Override public void removed() {
+        DokiRuntime.setNativeCursorHidden(false);
         syncTextInput(false);
         backend.close();
         super.removed();

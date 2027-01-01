@@ -19,7 +19,7 @@ public final class DDLCPoemScoring {
         }
 
         String winner;
-        if (playthrough == 0L && chapter == 1L) {
+        if (playthrough == 0L) {
             if (sayori > natsuki && sayori > yuri) winner = "sayori";
             else if (natsuki > yuri) winner = "natsuki";
             else winner = "yuri";

@@ -197,7 +197,12 @@ public final class DDLCWordGame {
 
     public void moveSelection(int delta) {
         if (phase != Phase.WORDS || choices.isEmpty()) return;
-        selectedIndex = Math.floorMod(selectedIndex + delta, choices.size());
+        selectedIndex = selectedIndex < 0 ? (delta > 0 ? 0 : choices.size() - 1)
+                : Math.floorMod(selectedIndex + delta, choices.size());
+    }
+
+    public void select(int index) {
+        selectedIndex = phase == Phase.WORDS && index >= 0 && index < choices.size() ? index : -1;
     }
 
     public Word choose(int index) {
@@ -264,6 +269,6 @@ public final class DDLCWordGame {
                 } else choices.add(remaining.remove(remaining.size() - 1));
             }
         }
-        selectedIndex = 0;
+        selectedIndex = -1;
     }
 }

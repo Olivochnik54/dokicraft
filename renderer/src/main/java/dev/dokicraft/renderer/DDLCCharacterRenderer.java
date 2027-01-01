@@ -61,6 +61,7 @@ public final class DDLCCharacterRenderer {
 
     private void renderInternal(RenderBackend b, Stage st, SceneState scene, String activeSpeaker,
                                 double dt, boolean deferHighZorder, boolean drawDeferredImmediately) {
+        natsuki = null;
         String speaker = canonicalCharacter(activeSpeaker);
         double blend = Math.min(1.0, Math.max(0.0, dt) * 7.5);
         List<Sprite> live = new ArrayList<>();
@@ -100,9 +101,10 @@ public final class DDLCCharacterRenderer {
 
         List<Sprite> ordinary = new ArrayList<>();
         List<Sprite> deferred = new ArrayList<>();
+        boolean poemSheet = live.stream().anyMatch(sprite -> sprite.tag.equals("paper_glitch") || sprite.tag.equals("poem"));
         for (Sprite sprite : live) {
             boolean characterSprite = characterOf(sprite) != null;
-            if (deferHighZorder && sprite.zorder >= 3 && (!characterSprite || sprite.zorder >= OVERLAY_ZORDER)) deferred.add(sprite);
+            if (deferHighZorder && !poemSheet && sprite.zorder >= 3 && (!characterSprite || sprite.zorder >= OVERLAY_ZORDER)) deferred.add(sprite);
             else ordinary.add(sprite);
         }
         ordinary.sort(Comparator
@@ -281,10 +283,15 @@ public final class DDLCCharacterRenderer {
             else b.image(path, sx, sy, sw, sh, alpha);
             return;
         }
-        if (isFaceOverlay(s.tag))
-            p = new Transform.Placement(640f + (p.x() - 640f) * 0.9375f, 735f + (p.y() - 741.6f) * 0.9375f,
-                    p.w() * 0.9375f, p.h() * 0.9375f, p.alpha(), p.rotation(), p.xTiles(), p.yTiles(), p.additive());
-        if (isFaceOverlay(s.tag)) x = p.x() + s.dx(clock) * st.vw();
+        if (isFaceOverlay(s.tag)) {
+            float base = s.tag.equals("n_moving_mouth") ? (float) number(effective.props.get("xoffset"), 0.0) : 0f;
+            float k = faceScale();
+            p = new Transform.Placement(faceX(p.x(), base), faceY(p.y()), p.w() * k, p.h() * k,
+                    p.alpha(), p.rotation(), p.xTiles(), p.yTiles(), p.additive());
+            x = p.x() + s.dx(clock) * st.vw();
+        } else if ("natsuki".equals(characterOf(s))) {
+            natsuki = new float[]{x, p.y(), p.w()};
+        }
         boolean characterGroup = characterOf(s) != null;
         float drawX = st.x(x), drawY = st.y(p.y());
         float drawW = p.w() * st.scale(), drawH = p.h() * st.scale();
@@ -313,6 +320,18 @@ public final class DDLCCharacterRenderer {
         }
     }
 
+    private float[] natsuki;
+
+    private float faceScale() { return natsuki == null ? 0.9375f : natsuki[2] / 768f; }
+
+    private float faceX(float x, float base) {
+        return natsuki == null ? 640f + (x - 640f) * 0.9375f : natsuki[0] + (x - base - 256f) * faceScale();
+    }
+
+    private float faceY(float y) {
+        return natsuki == null ? 735f + (y - 741.6f) * 0.9375f : natsuki[1] + (y + 26.4f) * faceScale();
+    }
+
     private static boolean isFaceOverlay(String tag) {
         return tag.startsWith("n_eye") || tag.startsWith("n_rects") || tag.equals("n_moving_mouth")
                 || tag.equals("natsuki_ghost_blood") || tag.equals("y_glitch_head");
@@ -332,8 +351,8 @@ public final class DDLCCharacterRenderer {
         for (int i = 0; i < count; i++) {
             float x = px + (float) (random.nextDouble() - 0.5) * areaW * 2 * zoom;
             float y = py + (float) (random.nextDouble() - 0.5) * areaH * 2 * zoom;
-            Draw.rect(b, st, 640f + (x - 640f) * 0.9375f, 735f + (y - 741.6f) * 0.9375f,
-                    s.source.w() * zoom * 0.9375f, s.source.h() * zoom * 0.9375f, Draw.withAlpha(0xFF000000, alpha));
+            Draw.rect(b, st, faceX(x, 0f), faceY(y),
+                    s.source.w() * zoom * faceScale(), s.source.h() * zoom * faceScale(), Draw.withAlpha(0xFF000000, alpha));
         }
     }
 

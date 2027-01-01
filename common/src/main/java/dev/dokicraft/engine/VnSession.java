@@ -1059,6 +1059,21 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             b.image(path, stage.x(x), stage.y(y), width * stage.scale(), height * stage.scale(), 1f);
     }
 
+    private boolean customCursorDrawn;
+
+    public boolean customCursorVisible() { return customCursorDrawn; }
+
+    private boolean processListRefreshed;
+
+    private void refreshProcessList() {
+        if (processListRefreshed || interp == null || !interp.runningInLabelPrefix("ch30_main")) return;
+        processListRefreshed = true;
+        List<Object> names = new ArrayList<>();
+        for (String line : PythonStandardModules.processList().split("\n"))
+            names.add(line.replace("\r", "").replace(" ", "").toLowerCase(Locale.ROOT));
+        vars.vars.put("process_list", names);
+    }
+
     private void drawCustomCursor(RenderBackend b) {
         if (!(vars.config.map.get("mouse") instanceof Map<?, ?> mouse)
                 || !(mouse.get("default") instanceof List<?> frames) || frames.isEmpty()) return;
@@ -1066,6 +1081,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         String path = String.valueOf(frame.get(0));
         int[] size = b.imageSize(path);
         if (size == null) return;
+        customCursorDrawn = true;
         drawFullImage(b, path, (float) (mouseVirtualX - Py.dbl(frame.get(1))),
                 (float) (mouseVirtualY - Py.dbl(frame.get(2))), size[0], size[1]);
     }
@@ -1885,7 +1901,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                 if (pause.hard()) skipping = false;
             }
             case Interaction.PoemGame ignored -> startPoemGame();
-            case Interaction.CallScreen ignored -> { callScreenFocus = 0; skipping = false; }
+            case Interaction.CallScreen ignored -> { callScreenFocus = -1; skipping = false; }
             case Interaction.End ignored -> { }
         }
         return true;
@@ -2097,6 +2113,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         if (interp == null) { menu.setStatus("Cannot start: " + loadError); return; }
         if (needsPlayerName()) { nameBuffer = new StringBuilder(); modalLayout = null; return; }
         vars.resetStoreForNewGame();
+        endingShown = false;
         introReplayLabel = null;
         rollbackBlocked = false; rollbackFixed = false; rollbackCheckpointData = null;
         rollbackCheckpointKeepsHistory = false; rollbackCheckpointSerial = 0;
@@ -2127,11 +2144,33 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         mode = Mode.GAME; advance();
     }
 
+    private boolean endingShown;
+
+    private Interaction enforceUnskippable(Interaction next) {
+        if (!(next instanceof Interaction.Pause pause) || pause.hard() || pause.transition() || pause.seconds() <= 0)
+            return next;
+        Object allow = vars.config.map.get("allow_skipping");
+        boolean locked = !isActThree() && allow != null && !Py.truthy(allow)
+                || interp.runningInLabelPrefix("yuri_kill", "yuri_exclusive2_2");
+        if (!locked) return next;
+        skipping = false;
+        return new Interaction.Pause(pause.seconds(), false, true, pause.nodeId());
+    }
+
     private void advance() {
         boolean consumeSkipProbe = skipProbeActive && !skipProbeAdvanceInProgress;
         if (consumeSkipProbe) skipProbeAdvanceInProgress = true;
         try {
-            Interaction i = interp.step();
+            Interaction i = enforceUnskippable(interp.step());
+            if (interp.runningInLabelPrefix("endgame")) {
+                endingShown = true;
+                dialogue.clear();
+            } else if (endingShown) {
+                restartFromScript(new RenPyRestartSignal(false, null,
+                        interp.hasLabel("splashscreen") ? "splashscreen" : null, false));
+                return;
+            }
+            refreshProcessList();
             if (startupLabelsActive) {
                 if (!processStartupResult(i) && startupLabelsActive && !startupOverride) runNextStartupLabel();
                 return;
@@ -2159,6 +2198,8 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             log.accept("[restart] cleared Act 3 autoload route '" + route + "' before Act 4");
         }
         introReplayLabel = null;
+        endingShown = false;
+        processListRefreshed = false;
         persist();
         audio.stopAll();
         dialogue.clear();
@@ -2380,7 +2421,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                 if (pause.seconds() == 0) advance();
             }
             case Interaction.PoemGame ignored -> startPoemGame();
-            case Interaction.CallScreen ignored -> { callScreenFocus = 0; skipping = false; }
+            case Interaction.CallScreen ignored -> { callScreenFocus = -1; skipping = false; }
             case Interaction.End ignored -> {
                 poemGame = null;
                 if (isFourthPlaythrough()) {
@@ -2474,6 +2515,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     }
 
     public void render(RenderBackend b, double dt) {
+        customCursorDrawn = false;
         dt = Double.isFinite(dt) ? Math.max(0.0, dt) : 0.0;
         boolean localDdlcCanvas = menu.theme().hasDdlcPresentation();
         int virtualWidth = localDdlcCanvas ? 1280 : cfg.virtualWidth();
@@ -2525,7 +2567,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
                         if (poemGame.phase() == DDLCWordGame.Phase.INTRO)
                             renderModal(b, stage, POEM_INTRO_MESSAGE, List.of("OK"), 0);
                     }
-                    else if ((choosing || sceneMgr.windowVisible()) && !interfaceHidden && !screenFx.windowsHidden())
+                    else if (!endingShown && (choosing || sceneMgr.windowVisible()) && !interfaceHidden && !screenFx.windowsHidden())
                         dialogue.render(b, sceneMgr.layerStage("screens", stage), resources);
                     if (!choosing) charRenderer.renderAboveUi(b, stage, sceneMgr.scene);
                     bgRenderer.renderFront(b, stage, sceneMgr.scene, charRenderer);
@@ -2620,7 +2662,8 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
             "There's no point in saving anymore.\nDon't worry, I'm not going anywhere.";
 
     @Override public boolean interceptSave() {
-        if (!isActThree()) return false;
+        if (!isActThree() && (interp == null || !interp.runningInLabelPrefix("ch30"))) return false;
+        menu.setStatus("");
         openDialog(NO_SAVE_MESSAGE, () -> { });
         return true;
     }
@@ -2738,7 +2781,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
 
         List<CallScreenButton> buttons = callScreenButtons(request);
         if (buttons.isEmpty()) buttons = List.of(new CallScreenButton("Continue", null));
-        callScreenFocus = Math.max(0, Math.min(callScreenFocus, buttons.size() - 1));
+        callScreenFocus = Math.max(-1, Math.min(callScreenFocus, buttons.size() - 1));
         float gap = 24f;
         float total = buttons.size() * CALL_SCREEN_BUTTON_W + Math.max(0, buttons.size() - 1) * gap;
         float startX = (st.vw() - total) * 0.5f;
@@ -2826,7 +2869,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     private ModalDialog.Layout modalLayout;
     private String confirmMessage;
     private Runnable confirmYes;
-    private int confirmFocus = 1;
+    private int confirmFocus = -1;
 
     public boolean confirmOpen() { return confirmMessage != null; }
 
@@ -2841,13 +2884,13 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
     }
 
     private void openConfirm(String message, Runnable yes) {
-        confirmMessage = message; confirmYes = yes; confirmFocus = 1; modalLayout = null; dialogOnly = false;
+        confirmMessage = message; confirmYes = yes; confirmFocus = -1; modalLayout = null; dialogOnly = false;
     }
 
     private boolean dialogOnly;
     private void openDialog(String message, Runnable ok) {
         openConfirm(message, ok);
-        dialogOnly = true; confirmFocus = 0;
+        dialogOnly = true; confirmFocus = -1;
     }
 
     private void answerConfirm(boolean yes) {
@@ -3006,7 +3049,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         interp.chooseCallScreen(result);
         current = null;
         dialogue.clear();
-        callScreenFocus = 0;
+        callScreenFocus = -1;
         advance();
     }
 
@@ -3120,7 +3163,6 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         long poemIndex = numberValue(vars.vars.get("chapter"), 0L);
         long playthrough = numberValue(vars.persistent.map.get("playthrough"), 0L);
         if (poemIndex < 0L) poemIndex = 0L;
-        long scoringChapter = poemIndex + 1L;
 
         if (playthrough == 3L) {
             vars.vars.put("sPointTotal", 0.0);
@@ -3140,8 +3182,8 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         Object selectedRoute = vars.vars.get("ch1_choice");
         String previousChoice = selectedRoute instanceof String route ? route : null;
         DDLCPoemScoring.Outcome outcome = DDLCPoemScoring.calculate(
-                s, n, y, playthrough, scoringChapter, previousChoice);
-        if (playthrough == 0L && scoringChapter == 1L && !outcome.routeBonusApplied()) {
+                s, n, y, playthrough, poemIndex, previousChoice);
+        if (playthrough == 0L && poemIndex == 1L && !outcome.routeBonusApplied()) {
             log.accept("[poem] ch1_choice unavailable or unsupported; second-poem route bonus was not applied");
         }
         s = outcome.sayori();
@@ -3287,6 +3329,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         if (actThreeSkipLocked()) { skipping = false; skipAccum = 0.0; vars.config.map.put("allow_skipping", Boolean.FALSE); vars.config.map.put("skipping", Boolean.FALSE); }
         sceneMgr.scene.tick(dt);
         sceneMgr.tickBuiltinImages();
+        if (isHardPauseActive()) { skipping = false; skipAccum = 0.0; }
         if (startupLabelsActive && !startupOverride && updateStartupStallGuard(dt)) return;
         if (creditsLocked()) { skipping = false; skipAccum = 0.0; autoMode = false; }
         if (poemGame != null) { poemGame.update(dt); return; }
@@ -3456,6 +3499,7 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         mouseVirtualX = stage.vx(x);
         dev.dokicraft.renpy.AtlFunctions.setMouse(mouseVirtualX, stage.vy(y));
         mouseVirtualY = stage.vy(y);
+        if (confirmOpen()) confirmFocus = -1;
         if (onboardingActive) { onboardingScreen.setHover(onboardingScreen.buttonAt(stage.vx(x), stage.vy(y))); return; }
         if (releaseSetupRequired) return;
         if (historyOpen) {
@@ -3465,11 +3509,11 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         quickMenuHover = quickMenuHit(x, y);
         if (mode == Mode.GAME && current instanceof Interaction.CallScreen callScreen) {
             int hit = callScreenButtonAt(stage, x, y, callScreen);
-            if (hit >= 0) callScreenFocus = hit;
+            callScreenFocus = hit;
         } else if (mode == Mode.GAME && poemPage != null) {
         } else if (mode == Mode.GAME && poemGame != null) {
             int selected = poemRenderer.choiceAt(stage, x, y, poemGame);
-            if (selected >= 0) { while (poemGame.selectedIndex() < selected) poemGame.moveSelection(1); while (poemGame.selectedIndex() > selected) poemGame.moveSelection(-1); }
+            poemGame.select(selected);
         } else if (mode == Mode.GAME) dialogue.hover(sceneMgr.layerStage("screens", stage), x, y);
         else menu.mouseMoved(stage, x, y);
     }
@@ -3607,9 +3651,9 @@ public final class VnSession implements DDLCMenu.Listener, DDLCMenu.SlotProvider
         }
         if (mode == Mode.GAME && current instanceof Interaction.CallScreen callScreen) {
             switch (k) {
-                case UP -> callScreenFocus = Math.max(0, callScreenFocus - 1);
+                case UP -> callScreenFocus = Math.max(0, Math.max(0, callScreenFocus) - 1);
                 case DOWN -> callScreenFocus = Math.min(callScreenButtons(callScreen).size() - 1,
-                        callScreenFocus + 1);
+                        Math.max(0, callScreenFocus) + 1);
                 case ADVANCE -> completeCallScreenSelection(callScreen, callScreenFocus);
                 case MENU -> {
                     String name = callScreen.screenName().toLowerCase(Locale.ROOT);

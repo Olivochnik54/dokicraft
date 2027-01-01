@@ -52,7 +52,7 @@ public final class DDLCMenu {
     private List<CheckBox> checkBoxes = new ArrayList<>();
     private boolean gameMenuContext;
     private float hx = -1, hy = -1; private Slider dragging;
-    private int focus; private final ArrayDeque<Integer> focusHistory = new ArrayDeque<>();
+    private int focus = -1; private final ArrayDeque<Integer> focusHistory = new ArrayDeque<>();
     private static final int MAX_STATUS_CODE_POINTS = 512;
     private String status = "";
     private double clock;
@@ -147,7 +147,7 @@ public final class DDLCMenu {
         ghostMenu = value;
         ghostQuitRequested = false;
         clock = 0;
-        focus = 0;
+        focus = -1;
         hx = hy = -1;
     }
     public boolean isGhostMenu() { return ghostMenu; }
@@ -158,7 +158,7 @@ public final class DDLCMenu {
         selectSound = select == null ? () -> {} : select;
     }
     public void show(Screen s) {
-        history.clear(); focusHistory.clear(); screen = s; focus = 0;
+        history.clear(); focusHistory.clear(); screen = s; focus = -1;
         if (s == Screen.MAIN) {
             clock = 0;
             startupBackgroundVisible = false;
@@ -166,7 +166,7 @@ public final class DDLCMenu {
             logoImpactPlayed = false;
         }
     }
-    private void go(Screen s) { if (s == Screen.HELP && listener.openHelp()) return; history.push(screen); focusHistory.push(focus); screen = s; focus = 0; }
+    private void go(Screen s) { if (s == Screen.HELP && listener.openHelp()) return; history.push(screen); focusHistory.push(focus); screen = s; focus = -1; }
     public void openSubscreen(Screen s) {
         if (s == null || s == Screen.MAIN || s == Screen.PAUSE) return;
         go(s);
@@ -174,9 +174,9 @@ public final class DDLCMenu {
     public boolean back() {
         if (ghostMenu) return true;
         if (screen == Screen.MAIN) return false;
-        if (!history.isEmpty()) { screen = history.pop(); focus = focusHistory.isEmpty() ? 0 : focusHistory.pop(); return true; }
+        if (!history.isEmpty()) { screen = history.pop(); focus = focusHistory.isEmpty() ? -1 : focusHistory.pop(); return true; }
         if (gameMenuContext || screen == Screen.PAUSE || screen == Screen.HISTORY) { listener.resume(); return true; }
-        screen = Screen.MAIN; focus = 0; return true;
+        screen = Screen.MAIN; focus = -1; return true;
     }
 
     public void update(double dt) {
@@ -200,12 +200,13 @@ public final class DDLCMenu {
         if (ghostMenu) return;
         layout();
         if (buttons.isEmpty()) return;
-        setFocus(Math.floorMod(focus + delta, buttons.size()));
+        setFocus(focus < 0 ? (delta > 0 ? 0 : buttons.size() - 1) : Math.floorMod(focus + delta, buttons.size()));
     }
     public void activate() {
         if (ghostMenu) return;
         layout();
-        if (focus >= 0 && focus < buttons.size()) { selectSound.run(); buttons.get(focus).action().run(); }
+        int index = Math.max(0, focus);
+        if (index < buttons.size()) { selectSound.run(); buttons.get(index).action().run(); }
     }
     public List<String> buttonLabels() { layout(); List<String> l = new ArrayList<>(); for (Button b : buttons) l.add(b.label()); return l; }
     public float[] buttonCenter(String label) {
@@ -355,7 +356,8 @@ public final class DDLCMenu {
         hx = st.vx(sx); hy = st.vy(sy);
         if (dragging != null) { applySlider(dragging, hx); return; }
         layout();
-        for (int i = 0; i < buttons.size(); i++) if (buttons.get(i).hit(hx, hy)) { setFocus(i); break; }
+        for (int i = 0; i < buttons.size(); i++) if (buttons.get(i).hit(hx, hy)) { setFocus(i); return; }
+        focus = -1;
     }
     public boolean press(Stage st, float sx, float sy) {
         if (ghostMenu) return true;

@@ -187,14 +187,12 @@ final class FabricRenderBackend implements RenderBackend, AutoCloseable {
         if (INVERT_PIPELINE == null) return;
         try {
             for (java.lang.reflect.Method method : g.getClass().getMethods()) {
-                if (!method.getName().equals("fill")) continue;
-                Class<?>[] types = method.getParameterTypes();
-                if (types.length != 6 || !types[0].isInstance(INVERT_PIPELINE)
-                        || !java.util.Arrays.stream(types, 1, 6).allMatch(type -> type == int.class)) continue;
+                if (!method.getName().equals("fill") || method.getParameterCount() != 6
+                        || !method.getParameterTypes()[0].isInstance(INVERT_PIPELINE)) continue;
                 method.invoke(g, INVERT_PIPELINE, x0, y0, x1, y1, -1);
                 return;
             }
-        } catch (ReflectiveOperationException | IllegalArgumentException e) {
+        } catch (ReflectiveOperationException e) {
             return;
         }
     }

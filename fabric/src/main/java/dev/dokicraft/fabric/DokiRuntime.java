@@ -297,6 +297,25 @@ final class DokiRuntime {
         }
     }
 
+    private static boolean cursorHidden;
+
+    static void setNativeCursorHidden(boolean hidden) {
+        if (!hidden && !cursorHidden) return;
+        cursorHidden = hidden;
+        try {
+            try {
+                Class.forName("org.lwjgl.sdl.SDLMouse")
+                        .getMethod(hidden ? "SDL_HideCursor" : "SDL_ShowCursor").invoke(null);
+            } catch (ClassNotFoundException noSdl) {
+                Class.forName("org.lwjgl.glfw.GLFW").getMethod("glfwSetInputMode", long.class, int.class, int.class)
+                        .invoke(null, glfwHandle(Minecraft.getInstance().getWindow()), 0x00033001,
+                                hidden ? 0x00034002 : 0x00034001);
+            }
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            LOG.debug("Native cursor visibility could not be changed", ex);
+        }
+    }
+
     private static long glfwHandle(Object window) throws ReflectiveOperationException {
         for (String methodName : new String[]{"getWindow", "handle", "getHandle"}) {
             try {
